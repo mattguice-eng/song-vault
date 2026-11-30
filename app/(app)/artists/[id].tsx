@@ -764,7 +764,7 @@ export default function ArtistDetailScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.scroll}>
         {/* Header */}
         <View style={styles.header}>
           <TouchableOpacity onPress={() => router.replace({ pathname: '/(app)/dashboard', params: { artistId: id as string } })}>
@@ -1168,7 +1168,7 @@ export default function ArtistDetailScreen() {
       </Modal>
 
       {/* Photo Action Sheet */}
-      <Modal visible={photoActionVisible} animationType="fade" transparent>
+      <Modal visible={photoActionVisible} animationType="fade" transparent onRequestClose={() => setPhotoActionVisible(false)}>
         <TouchableOpacity
           style={styles.actionSheetOverlay}
           activeOpacity={1}
@@ -1208,7 +1208,7 @@ export default function ArtistDetailScreen() {
       </Modal>
 
       {/* Spotify Modal */}
-      <Modal visible={spotifyModalVisible} animationType="slide" presentationStyle="pageSheet">
+      <Modal visible={spotifyModalVisible} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setSpotifyModalVisible(false)}>
         <View style={styles.modal}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Pull from Spotify</Text>
@@ -1301,7 +1301,7 @@ export default function ArtistDetailScreen() {
               <Text style={[styles.calendarSyncText, { color: Colors.textMuted }]}>Deselect All</Text>
             </TouchableOpacity>
           </View>
-          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: Spacing.lg, paddingBottom: 100 }}>
+          <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: Spacing.lg, paddingBottom: 100 }}>
             {/* Cancelled sessions */}
             {cancelledSessions.length > 0 && (
               <View style={{ marginBottom: Spacing.md }}>
@@ -1394,9 +1394,9 @@ export default function ArtistDetailScreen() {
       </Modal>
 
       {/* Add Deal Modal */}
-      <Modal visible={dealModalVisible} animationType="slide" presentationStyle="pageSheet">
+      <Modal visible={dealModalVisible} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setDealModalVisible(false)}>
         <SafeAreaView style={styles.modalSafe}>
-          <ScrollView
+          <ScrollView automaticallyAdjustKeyboardInsets
             contentContainerStyle={styles.modalScroll}
             keyboardShouldPersistTaps="handled"
           >

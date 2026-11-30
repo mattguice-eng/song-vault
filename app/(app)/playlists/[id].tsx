@@ -316,7 +316,7 @@ export default function PlaylistDetailScreen() {
         </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.scroll}>
         {/* Delete confirm banner (web) */}
         {confirmDelete && (
           <View style={styles.deleteConfirm}>
@@ -485,7 +485,7 @@ export default function PlaylistDetailScreen() {
             </TouchableOpacity>
           </View>
 
-          <ScrollView contentContainerStyle={{ padding: Spacing.lg, gap: Spacing.sm }}>
+          <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: Spacing.lg, gap: Spacing.sm }}>
             {availableSongs.length > 5 && (
               <TextInput
                 style={styles.searchInput}

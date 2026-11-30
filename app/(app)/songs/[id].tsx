@@ -985,7 +985,7 @@ export default function SongDetailScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.scroll}>
         {/* Header */}
         <View style={styles.header}>
           <TouchableOpacity onPress={() => {
@@ -1611,7 +1611,7 @@ export default function SongDetailScreen() {
               />
               {spotifySearching && <ActivityIndicator size="small" color="#1DB954" style={{ marginLeft: 8 }} />}
             </View>
-            <ScrollView style={spotifyStyles.results} keyboardShouldPersistTaps="handled">
+            <ScrollView automaticallyAdjustKeyboardInsets style={spotifyStyles.results} keyboardShouldPersistTaps="handled">
               {spotifyResults.map((track) => (
                 <TouchableOpacity
                   key={track.id}
@@ -1772,7 +1772,7 @@ export default function SongDetailScreen() {
               <Ionicons name="close" size={24} color={Colors.textPrimary} />
             </TouchableOpacity>
           </View>
-          <ScrollView contentContainerStyle={{ padding: Spacing.lg, gap: Spacing.sm }}>
+          <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: Spacing.lg, gap: Spacing.sm }}>
             {playlists.length === 0 ? (
               <View style={{ alignItems: 'center', paddingVertical: Spacing.xxl, gap: Spacing.sm }}>
                 <Ionicons name="list-outline" size={40} color={Colors.textMuted} />

@@ -210,9 +210,9 @@ export default function WritersScreen() {
       />
 
       {/* Add Writer Modal */}
-      <Modal visible={modalVisible} animationType="slide" presentationStyle="pageSheet">
+      <Modal visible={modalVisible} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setModalVisible(false)}>
         <SafeAreaView style={styles.modal}>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.modalScroll}>
+          <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={styles.modalScroll}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Add Writer</Text>
               <TouchableOpacity onPress={() => setModalVisible(false)}>

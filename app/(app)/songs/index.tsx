@@ -282,7 +282,7 @@ export default function SongsScreen() {
               <Ionicons name="close" size={24} color={Colors.textPrimary} />
             </TouchableOpacity>
           </View>
-          <ScrollView contentContainerStyle={{ padding: Spacing.lg, gap: Spacing.sm }}>
+          <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: Spacing.lg, gap: Spacing.sm }}>
             {playlists.length === 0 ? (
               <View style={{ alignItems: 'center', paddingVertical: Spacing.xxl, gap: Spacing.sm }}>
                 <Ionicons name="list-outline" size={40} color={Colors.textMuted} />

@@ -412,7 +412,7 @@ export default function ImportScreen() {
           <Text style={styles.headerTitle}>Import Songs</Text>
           <View style={{ width: 24 }} />
         </View>
-        <ScrollView contentContainerStyle={styles.uploadContent}>
+        <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.uploadContent}>
           {!activeArtist ? (
             <View style={styles.centered}>
               <Ionicons name="person-outline" size={40} color={Colors.textMuted} />
@@ -528,7 +528,7 @@ export default function ImportScreen() {
           </Text>
         </View>
 
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: Spacing.md, gap: Spacing.sm }}>
+        <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets style={{ flex: 1 }} contentContainerStyle={{ padding: Spacing.md, gap: Spacing.sm }}>
           {duplicates.map((dup) => (
             <TouchableOpacity
               key={dup.rowIndex}
@@ -616,7 +616,7 @@ export default function ImportScreen() {
           </View>
         </View>
 
-        <ScrollView
+        <ScrollView automaticallyAdjustKeyboardInsets
           contentContainerStyle={styles.rowList}
           keyboardShouldPersistTaps="handled"
         >
@@ -812,7 +812,7 @@ export default function ImportScreen() {
   const failed = rows.filter((r) => r.importStatus === 'failed')
   return (
     <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.doneContent}>
+      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.doneContent}>
         <Ionicons name="checkmark-circle" size={64} color={Colors.success} />
         <Text style={styles.doneTitle}>Import Complete</Text>
         <Text style={styles.doneSub}>

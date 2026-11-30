@@ -295,7 +295,7 @@ export default function NewPlaylistScreen() {
         </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+      <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         {errorMsg ? (
           <View style={{ backgroundColor: `${Colors.error}15`, borderRadius: Radius.md, padding: Spacing.sm, marginBottom: Spacing.md }}>
             <Text style={{ color: Colors.error, fontSize: Fonts.sizes.sm }}>{errorMsg}</Text>
