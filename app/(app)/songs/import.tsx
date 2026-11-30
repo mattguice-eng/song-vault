@@ -548,7 +548,7 @@ export default function ImportScreen() {
                 </View>
                 <View style={{
                   width: 28, height: 28, borderRadius: 14,
-                  backgroundColor: dup.keep ? Colors.success : Colors.surfaceLight,
+                  backgroundColor: dup.keep ? Colors.success : Colors.surfaceElevated,
                   alignItems: 'center', justifyContent: 'center',
                 }}>
                   <Ionicons

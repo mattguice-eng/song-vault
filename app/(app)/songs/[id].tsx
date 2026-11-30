@@ -122,7 +122,8 @@ export default function SongDetailScreen() {
         if (data.spotify_track_id && !data.spotify_release_date) {
           getSpotifyTrack(data.spotify_track_id).then((track) => {
             if (track?.releaseDate) {
-              supabase.from('songs').update({ spotify_release_date: track.releaseDate }).eq('id', data.id)
+              // Query builders are lazy: without .then() this update never ran
+              supabase.from('songs').update({ spotify_release_date: track.releaseDate }).eq('id', data.id).then(() => {})
               setSong((prev) => prev ? { ...prev, spotify_release_date: track.releaseDate } : prev)
             }
           })

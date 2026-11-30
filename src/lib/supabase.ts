@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import * as SecureStore from 'expo-secure-store'
-import { Platform } from 'react-native'
+import { AppState, Platform } from 'react-native'
 
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL!
 const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY!
@@ -18,14 +18,14 @@ const ExpoSecureStoreAdapter = {
       localStorage.setItem(key, value)
       return
     }
-    SecureStore.setItemAsync(key, value)
+    return SecureStore.setItemAsync(key, value)
   },
   removeItem: (key: string) => {
     if (Platform.OS === 'web') {
       localStorage.removeItem(key)
       return
     }
-    SecureStore.deleteItemAsync(key)
+    return SecureStore.deleteItemAsync(key)
   },
 }
 
@@ -42,9 +42,11 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
  * Retry a Supabase operation once if it fails with an auth error (JWT expired).
  * This handles the edge case where auto-refresh hasn't completed yet.
  */
-export async function withAuthRetry<T>(
-  operation: () => Promise<{ data: T; error: any }>
-): Promise<{ data: T; error: any }> {
+export async function withAuthRetry<R extends { error: any }>(
+  operation: () => PromiseLike<R>
+): Promise<R> {
+  // Accepts a Supabase query builder directly (builders are thenables, not Promises),
+  // and preserves the builder's result type (data, count, ...).
   const result = await operation()
   if (result.error && (
     result.error.message?.includes('JWT') ||
@@ -59,4 +61,18 @@ export async function withAuthRetry<T>(
     }
   }
   return result
+}
+
+// On native, the JS timer that auto-refreshes the session is suspended while the app is
+// backgrounded, so the access token can be expired when the user comes back. Supabase's
+// recommended React Native setup: only run auto-refresh while the app is in the foreground.
+// (This is the main cause of the "JWT expired" errors withAuthRetry papers over.)
+if (Platform.OS !== 'web') {
+  AppState.addEventListener('change', (state) => {
+    if (state === 'active') {
+      supabase.auth.startAutoRefresh()
+    } else {
+      supabase.auth.stopAutoRefresh()
+    }
+  })
 }

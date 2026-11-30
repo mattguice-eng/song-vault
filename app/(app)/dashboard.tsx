@@ -1136,7 +1136,7 @@ export default function DashboardScreen() {
         {stats.needsAttention > 0 && (
           <TouchableOpacity
             style={styles.attentionBanner}
-            onPress={() => router.push('/(app)/songs/index')}
+            onPress={() => router.push('/(app)/songs')}
           >
             <Ionicons name="warning-outline" size={18} color={Colors.warning} />
             <Text style={styles.attentionText}>

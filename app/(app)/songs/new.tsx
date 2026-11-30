@@ -192,7 +192,7 @@ export default function NewSongScreen() {
                   .select('id, name, ipi_number, pro, publisher_name, publisher_id, publisher:publishers(id, name)')
                   .ilike('name', `%${lastName}%`)
                   .limit(5)
-                lastNameMatches = (data ?? []) as Songwriter[]
+                lastNameMatches = (data ?? []) as unknown as Songwriter[]
               }
 
               const allMatches = [...(fullMatches ?? []), ...lastNameMatches] as Songwriter[]
@@ -263,7 +263,7 @@ export default function NewSongScreen() {
       .select('id, name, ipi_number, pro, publisher_name, publisher_id, publisher:publishers(id, name)')
       .order('name')
       .limit(50)
-    setEcosystemWriters((allWriters ?? []) as Songwriter[])
+    setEcosystemWriters((allWriters ?? []) as unknown as Songwriter[])
   }
 
   // Two-tier search: ecosystem first, then global registry
@@ -279,7 +279,7 @@ export default function NewSongScreen() {
       .select('id, name, ipi_number, pro, publisher_name, publisher_id, publisher:publishers(id, name)')
       .ilike('name', `%${query}%`)
       .limit(8)
-    updateCowriter(cw.id, { searchResults: (data ?? []) as Songwriter[], searching: false })
+    updateCowriter(cw.id, { searchResults: (data ?? []) as unknown as Songwriter[], searching: false })
   }
 
   const selectWriter = (cw: CowriterForm, writer: Songwriter) => {
