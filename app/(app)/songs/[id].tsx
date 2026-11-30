@@ -20,6 +20,7 @@ import { Colors, Spacing, Fonts, Radius, STATUS_LABELS } from '../../../src/util
 import { sendSubmissionEmail } from '../../../src/lib/email'
 import { readFileForUpload } from '../../../src/lib/readFileForUpload'
 import { searchSpotifyTracks, getSpotifyTrack, SpotifyTrackResult } from '../../../src/lib/spotify'
+import { ARTIST_COLUMNS } from '../../../src/lib/artistColumns'
 
 export default function SongDetailScreen() {
   const { id, from } = useLocalSearchParams<{ id: string; from?: string }>()
@@ -96,7 +97,7 @@ export default function SongDetailScreen() {
             *,
             cowriters(*),
             files:song_files(*),
-            artist:artists(*),
+            artist:artists(${ARTIST_COLUMNS}),
             publishing_deal:publishing_deals(*, publisher:publishers(*))
           `)
           .eq('id', id)

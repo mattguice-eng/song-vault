@@ -36,7 +36,9 @@ export interface Artist {
   invite_email: string | null
   invite_sent_at: string | null
   google_calendar_id: string | null
-  google_refresh_token: string | null
+  google_calendar_name?: string | null
+  /** generated: google_refresh_token IS NOT NULL (the token itself is never sent to the client) */
+  google_calendar_connected?: boolean
   calendar_sync_from: string | null
   calendar_last_synced_at: string | null
   created_at: string

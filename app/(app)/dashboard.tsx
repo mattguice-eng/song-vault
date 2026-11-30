@@ -22,6 +22,7 @@ import { SongCard } from '../../src/components/SongCard'
 import { SongWithDetails, Artist, PublishingDeal, Publisher, WriteSession } from '../../src/types/database'
 import { Colors, Spacing, Fonts, Radius } from '../../src/utils/constants'
 import { formatEventDate, formatEventTime } from '../../src/lib/google-calendar'
+import { ARTIST_COLUMNS } from '../../src/lib/artistColumns'
 
 interface Stats {
   totalCatalog: number       // all songs for this artist ever
@@ -103,7 +104,7 @@ export default function DashboardScreen() {
     // Fetch artists you own
     const { data: owned, error: ownedErr } = await supabase
       .from('artists')
-      .select('*')
+      .select(ARTIST_COLUMNS)
       .eq('manager_id', profile!.id)
       .order('stage_name')
 
@@ -123,7 +124,7 @@ export default function DashboardScreen() {
     if (teamArtistIds.length > 0) {
       const { data: ta } = await supabase
         .from('artists')
-        .select('*')
+        .select(ARTIST_COLUMNS)
         .in('id', teamArtistIds)
         .order('stage_name')
       teamArtists = (ta ?? []) as Artist[]
@@ -192,18 +193,18 @@ export default function DashboardScreen() {
           return
         }
         artistId = activeArtist.id
-        setCalendarConnected(!!activeArtist.google_refresh_token)
+        setCalendarConnected(!!activeArtist.google_calendar_connected)
       } else {
         // Artist: find their own artist record
         const { data: artistData } = await supabase
           .from('artists')
-          .select('*')
+          .select(ARTIST_COLUMNS)
           .eq('user_id', profile!.id)
           .single()
         artistId = artistData?.id ?? null
         if (artistData) {
           setArtistRecord(artistData as Artist)
-          setCalendarConnected(!!(artistData as any).google_refresh_token)
+          setCalendarConnected(!!(artistData as any).google_calendar_connected)
         }
       }
 

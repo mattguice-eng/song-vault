@@ -13,6 +13,7 @@ import { Button } from '../../../src/components/Button'
 import { DatePickerModal } from '../../../src/components/DatePickerModal'
 import { Colors, Spacing, Fonts, Radius, PRO_OPTIONS } from '../../../src/utils/constants'
 import { todayLocal } from '../../../src/utils/date'
+import { ARTIST_COLUMNS } from '../../../src/lib/artistColumns'
 
 interface Songwriter {
   id: string; name: string; ipi_number: string | null
@@ -100,10 +101,10 @@ export default function NewSongScreen() {
       if (isManager && activeArtist) {
         resolvedArtistId = activeArtist.id
         // Fetch full artist record (activeArtist may be partial)
-        const { data } = await supabase.from('artists').select('*').eq('id', activeArtist.id).single()
+        const { data } = await supabase.from('artists').select(ARTIST_COLUMNS).eq('id', activeArtist.id).single()
         artistRecord = data ?? activeArtist
       } else {
-        const { data } = await supabase.from('artists').select('*').eq('user_id', profile!.id).single()
+        const { data } = await supabase.from('artists').select(ARTIST_COLUMNS).eq('user_id', profile!.id).single()
         resolvedArtistId = data?.id ?? null
         artistRecord = data
       }

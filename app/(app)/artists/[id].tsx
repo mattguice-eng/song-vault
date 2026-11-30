@@ -20,6 +20,7 @@ import { fetchSpotifyArtist } from '../../../src/lib/spotify'
 import { getGoogleAuthUrl } from '../../../src/lib/google-calendar'
 import { readFileForUpload } from '../../../src/lib/readFileForUpload'
 import { todayLocal } from '../../../src/utils/date'
+import { ARTIST_COLUMNS } from '../../../src/lib/artistColumns'
 
 interface Deal extends PublishingDeal {
   publisher: Publisher
@@ -124,7 +125,7 @@ export default function ArtistDetailScreen() {
 
   const fetchData = useCallback(async () => {
     const [artistRes, songsRes, dealsRes, publishersRes] = await Promise.all([
-      supabase.from('artists').select('*').eq('id', id).single(),
+      supabase.from('artists').select(ARTIST_COLUMNS).eq('id', id).single(),
       supabase
         .from('songs')
         .select('*, cowriters(*), files:song_files(*), artist:artists(id, stage_name)')
@@ -907,7 +908,7 @@ export default function ArtistDetailScreen() {
             <Text style={styles.sectionTitle}>Writing Calendar</Text>
           </View>
 
-          {artist.google_refresh_token ? (
+          {artist.google_calendar_connected ? (
             // Connected — show status + sync button
             <View style={styles.calendarCard}>
               <View style={styles.calendarConnected}>

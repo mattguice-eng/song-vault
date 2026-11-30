@@ -14,6 +14,7 @@ import { Input } from '../../../src/components/Input'
 import { Button } from '../../../src/components/Button'
 import { Colors, Spacing, Fonts, Radius } from '../../../src/utils/constants'
 import { fetchSpotifyArtist } from '../../../src/lib/spotify'
+import { ARTIST_COLUMNS } from '../../../src/lib/artistColumns'
 
 export default function ArtistsScreen() {
   const { profile, setActiveArtist } = useAuthStore()
@@ -32,7 +33,7 @@ export default function ArtistsScreen() {
     // Fetch artists you own
     const { data: owned } = await supabase
       .from('artists')
-      .select('*')
+      .select(ARTIST_COLUMNS)
       .eq('manager_id', profile?.id)
       .order('stage_name')
 
@@ -47,7 +48,7 @@ export default function ArtistsScreen() {
     if (teamArtistIds.length > 0) {
       const { data: ta } = await supabase
         .from('artists')
-        .select('*')
+        .select(ARTIST_COLUMNS)
         .in('id', teamArtistIds)
         .order('stage_name')
       teamArtists = (ta ?? []) as Artist[]
