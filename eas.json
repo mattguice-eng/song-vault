@@ -32,8 +32,11 @@
   "submit": {
     "production": {
       "ios": {
-        "ascAppId": "REPLACE_WITH_APP_STORE_CONNECT_APP_ID",
-        "appleTeamId": "REPLACE_WITH_APPLE_TEAM_ID"
+        "ascAppId": "6840826780",
+        "appleTeamId": "94J3TVU22K",
+        "ascApiKeyPath": "/workspace/secrets-eng/AuthKey_CTXU675C7D.p8",
+        "ascApiKeyIssuerId": "43af2c30-fc27-4114-a565-16789490732a",
+        "ascApiKeyId": "CTXU675C7D"
       }
     }
   }

@@ -14,7 +14,7 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.songvault.app",
+      "bundleIdentifier": "com.elementmediagroup.songvault",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSMicrophoneUsageDescription": "Song Vault uses the microphone to record work tapes for your songs.",
