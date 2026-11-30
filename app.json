@@ -42,19 +42,21 @@
       "expo-router",
       "expo-secure-store",
       [
-        "expo-av",
-        {
-          "microphonePermission": "Song Vault uses the microphone to record work tapes for your songs."
-        }
-      ],
-      [
         "expo-image-picker",
         {
           "photosPermission": "Song Vault uses your photo library to add artist photos and playlist covers.",
-          "cameraPermission": false,
-          "microphonePermission": false
+          "cameraPermission": false
         }
-      ]
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Song Vault uses the microphone to record work tapes for your songs.",
+          "enableBackgroundPlayback": false,
+          "enableBackgroundRecording": false
+        }
+      ],
+      "expo-asset"
     ],
     "owner": "elementmediagroups-team",
     "extra": {
