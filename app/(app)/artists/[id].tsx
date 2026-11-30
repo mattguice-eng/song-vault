@@ -176,6 +176,24 @@ export default function ArtistDetailScreen() {
     setTeamInvites((invites ?? []) as TeamInvite[])
   }
 
+  // Web keeps tab screens mounted, so navigating artist -> artist reuses this component.
+  // Reset per-artist state when the id changes so the previous artist never flashes/sticks.
+  useEffect(() => {
+    setArtist(null)
+    setSongs([])
+    setDeals([])
+    setTeamMembers([])
+    setTeamInvites([])
+    setLoading(true)
+    setSuccessMsg('')
+    setPhotoError('')
+    setDealModalVisible(false)
+    setInviteModalVisible(false)
+    setTeamModalVisible(false)
+    setSpotifyModalVisible(false)
+    setPhotoActionVisible(false)
+  }, [id])
+
   useFocusEffect(useCallback(() => {
     fetchData()
     fetchTeam()

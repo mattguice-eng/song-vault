@@ -52,6 +52,19 @@ export default function WriterDetailScreen() {
     setLoading(false)
   }, [id])
 
+  // Reset per-writer state when the id changes (screen is reused on web)
+  useEffect(() => {
+    setWriter(null)
+    setForm({})
+    setEditing(false)
+    setLoading(true)
+    setSuccessMsg('')
+    setSongCount(0)
+    setShowLinkForm(false)
+    setLinkEmail('')
+    setLinkError('')
+  }, [id])
+
   useEffect(() => { fetchWriter() }, [fetchWriter])
 
   const handleLinkAccount = async () => {
