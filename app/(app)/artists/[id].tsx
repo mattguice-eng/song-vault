@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react'
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Modal, ActivityIndicator, Image,
+  Modal, ActivityIndicator, Image, Platform,
 } from 'react-native'
 import { router, useLocalSearchParams, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
@@ -18,6 +18,7 @@ import { Artist, Publisher, PublishingDeal, SongWithDetails } from '../../../src
 import { Colors, Spacing, Fonts, Radius } from '../../../src/utils/constants'
 import { fetchSpotifyArtist } from '../../../src/lib/spotify'
 import { getGoogleAuthUrl } from '../../../src/lib/google-calendar'
+import { readFileForUpload } from '../../../src/lib/readFileForUpload'
 
 interface Deal extends PublishingDeal {
   publisher: Publisher
@@ -330,7 +331,11 @@ export default function ArtistDetailScreen() {
   }
 
   const handleConnectCalendar = () => {
-    if (typeof window === 'undefined') return
+    if (Platform.OS !== 'web' || typeof window === 'undefined') {
+      // Google Calendar OAuth currently redirects back to the web app only
+      setDealDeleteError('Connect Google Calendar from the Song Vault web app. Syncing works here once connected.')
+      return
+    }
     // Store sync_from date so the callback page can use it
     localStorage.setItem(`calendar_sync_from_${id}`, calendarSyncFrom)
     // Redirect to Google OAuth
@@ -564,12 +569,11 @@ export default function ArtistDetailScreen() {
       const ext = asset.uri.split('.').pop() ?? 'jpg'
       const path = `artists/${id}/avatar_${Date.now()}.${ext}`
 
-      const response = await fetch(asset.uri)
-      const blob = await response.blob()
+      const { body } = await readFileForUpload(asset.uri)
 
       const { error: uploadError } = await supabase.storage
         .from('song-files')
-        .upload(path, blob, { contentType: `image/${ext}`, upsert: true })
+        .upload(path, body, { contentType: `image/${ext}`, upsert: true })
 
       if (uploadError) throw uploadError
 

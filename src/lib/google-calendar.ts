@@ -10,8 +10,9 @@
  */
 
 const GOOGLE_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID ?? ''
+// Web only: on native, `window` exists but `window.location` is undefined
 const REDIRECT_URI =
-  typeof window !== 'undefined'
+  typeof window !== 'undefined' && window.location?.origin
     ? `${window.location.origin}/calendar-callback`
     : ''
 

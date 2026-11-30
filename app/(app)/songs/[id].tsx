@@ -18,6 +18,7 @@ import { DatePickerModal } from '../../../src/components/DatePickerModal'
 import { SongWithDetails, SongFile, Cowriter } from '../../../src/types/database'
 import { Colors, Spacing, Fonts, Radius, STATUS_LABELS } from '../../../src/utils/constants'
 import { sendSubmissionEmail } from '../../../src/lib/email'
+import { readFileForUpload } from '../../../src/lib/readFileForUpload'
 import { searchSpotifyTracks, getSpotifyTrack, SpotifyTrackResult } from '../../../src/lib/spotify'
 
 export default function SongDetailScreen() {
@@ -372,7 +373,7 @@ export default function SongDetailScreen() {
       const path = `${song!.artist_id}/${id}/${fileType}_${Date.now()}.${ext}`
 
       // Get upload body — prefer raw File on web (fetch(uri) hangs in Chrome)
-      let uploadBody: Blob | File
+      let uploadBody: Blob | File | ArrayBuffer
       console.log('[upload] Platform:', Platform.OS, '| hasFile:', !!(file as any).file, '| uri:', file.uri?.substring(0, 60), '| mimeType:', file.mimeType)
       if (Platform.OS === 'web') {
         if ((file as any).file instanceof File) {
@@ -403,12 +404,11 @@ export default function SongDetailScreen() {
           }
         }
       } else {
-        const response = await fetch(file.uri)
-        if (!response.ok) throw new Error('Could not read the selected file. Please try again.')
-        uploadBody = await response.blob()
+        // Native: Blob uploads arrive empty in Supabase Storage — read as ArrayBuffer
+        uploadBody = (await readFileForUpload(file.uri)).body
       }
 
-      console.log('[upload] Upload body ready, size:', uploadBody.size, '| uploading to:', path)
+      console.log('[upload] Upload body ready, size:', uploadBody instanceof ArrayBuffer ? uploadBody.byteLength : uploadBody.size, '| uploading to:', path)
 
       const { error: uploadError } = await supabase.storage
         .from('song-files')
@@ -485,12 +485,10 @@ export default function SongDetailScreen() {
       const songTitle = song?.title?.replace(/[^a-z0-9]/gi, '_').toLowerCase() ?? 'recording'
       const fileName = `${songTitle}_worktape_${Date.now()}.m4a`
       const path = `${song!.artist_id}/${id}/${fileName}`
-      const response = await fetch(uri)
-      if (!response.ok) throw new Error('Could not read recording')
-      const blob = await response.blob()
+      const { body: recordingBody, size: recordingSize } = await readFileForUpload(uri)
       const { error: uploadError } = await supabase.storage
         .from('song-files')
-        .upload(path, blob, { contentType: 'audio/m4a' })
+        .upload(path, recordingBody, { contentType: 'audio/m4a' })
       if (uploadError) throw new Error(uploadError.message || 'Upload failed')
       const { data: signedData2, error: signErr2 } = await supabase.storage
         .from('song-files')
@@ -501,7 +499,7 @@ export default function SongDetailScreen() {
         file_name: fileName,
         file_url: signedData2.signedUrl,
         file_type: 'work_tape',
-        file_size: blob.size,
+        file_size: recordingSize,
         uploaded_by: profile!.id,
       })
       if (fileError) throw fileError

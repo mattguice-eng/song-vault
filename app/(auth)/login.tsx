@@ -95,16 +95,21 @@ export default function LoginScreen() {
 
           <Button title="Sign In" onPress={handleLogin} loading={loading} />
 
-          <View style={styles.divider}>
-            <View style={styles.dividerLine} />
-            <Text style={styles.dividerText}>or</Text>
-            <View style={styles.dividerLine} />
-          </View>
+          {/* Google sign-in redirects through the browser; native deep-link flow not wired up yet */}
+          {Platform.OS === 'web' && (
+            <>
+              <View style={styles.divider}>
+                <View style={styles.dividerLine} />
+                <Text style={styles.dividerText}>or</Text>
+                <View style={styles.dividerLine} />
+              </View>
 
-          <TouchableOpacity style={styles.googleButton} onPress={handleGoogleLogin}>
-            <Ionicons name="logo-google" size={20} color={Colors.textPrimary} />
-            <Text style={styles.googleButtonText}>Continue with Google</Text>
-          </TouchableOpacity>
+              <TouchableOpacity style={styles.googleButton} onPress={handleGoogleLogin}>
+                <Ionicons name="logo-google" size={20} color={Colors.textPrimary} />
+                <Text style={styles.googleButtonText}>Continue with Google</Text>
+              </TouchableOpacity>
+            </>
+          )}
         </View>
 
         {/* Footer */}

@@ -14,7 +14,12 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.songvault.app"
+      "bundleIdentifier": "com.songvault.app",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSMicrophoneUsageDescription": "Song Vault uses the microphone to record work tapes for your songs.",
+        "NSPhotoLibraryUsageDescription": "Song Vault uses your photo library to add artist photos and playlist covers."
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -32,7 +37,22 @@
     },
     "plugins": [
       "expo-router",
-      "expo-secure-store"
-    ]
+      "expo-secure-store",
+      [
+        "expo-av",
+        {
+          "microphonePermission": "Song Vault uses the microphone to record work tapes for your songs."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Song Vault uses your photo library to add artist photos and playlist covers.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ]
+    ],
+    "owner": "elementmediagroups-team"
   }
 }

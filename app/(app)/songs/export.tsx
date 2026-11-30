@@ -154,6 +154,11 @@ export default function ExportScreen() {
   const handleExport = async () => {
     if (selectedSongs.length === 0) return
     if (exporting) return
+    if (Platform.OS !== 'web') {
+      // The ZIP download only exists on web; don't mark songs submitted without delivering a file
+      setExportError('Export for Publisher is available in the Song Vault web app for now.')
+      return
+    }
     setExporting(true)
     setExportError('')
     setExportSuccess('')
