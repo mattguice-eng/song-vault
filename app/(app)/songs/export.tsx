@@ -11,6 +11,7 @@ import { supabase } from '../../../src/lib/supabase'
 import { useAuthStore } from '../../../src/store/authStore'
 import { SongWithDetails } from '../../../src/types/database'
 import { Colors, Spacing, Fonts, Radius } from '../../../src/utils/constants'
+import { todayLocal } from '../../../src/utils/date'
 
 interface DealInfo {
   id: string
@@ -174,7 +175,7 @@ export default function ExportScreen() {
       // Use the first selected song's deal publisher for the folder name
       const primaryDeal = selectedSongs[0]?.deal
       const publisherName = primaryDeal?.publisher_name ?? 'Publisher'
-      const dateStr = new Date().toISOString().split('T')[0]
+      const dateStr = todayLocal()
       const folderName = `${sanitizeFilename(artistName)}_Export_${dateStr}`
 
       // ── 1. Generate CSV ──────────────────────────────────────────────

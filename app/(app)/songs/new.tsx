@@ -12,6 +12,7 @@ import { Input } from '../../../src/components/Input'
 import { Button } from '../../../src/components/Button'
 import { DatePickerModal } from '../../../src/components/DatePickerModal'
 import { Colors, Spacing, Fonts, Radius, PRO_OPTIONS } from '../../../src/utils/constants'
+import { todayLocal } from '../../../src/utils/date'
 
 interface Songwriter {
   id: string; name: string; ipi_number: string | null
@@ -59,7 +60,7 @@ export default function NewSongScreen() {
   }>()
   const isManager = profile?.role === 'manager'
   const [title, setTitle] = useState('')
-  const [dateWritten, setDateWritten] = useState(new Date().toISOString().split('T')[0])
+  const [dateWritten, setDateWritten] = useState(todayLocal())
   const [notes, setNotes] = useState('')
   const [cowriters, setCowriters] = useState<CowriterForm[]>([emptyCowriter()])
   const [artistId, setArtistId] = useState<string | null>(null)
@@ -81,7 +82,7 @@ export default function NewSongScreen() {
       setFromCalendar(hasCalendarPrefill)
       setWriteSessionId(params.from_write_session ?? null)
       setTitle('')
-      setDateWritten(params.prefill_date ?? new Date().toISOString().split('T')[0])
+      setDateWritten(params.prefill_date ?? todayLocal())
       setNotes(params.prefill_location ? `📍 ${params.prefill_location}` : '')
       setCowriters([emptyCowriter()])
       setErrors({})

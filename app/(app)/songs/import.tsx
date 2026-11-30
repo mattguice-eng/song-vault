@@ -11,6 +11,7 @@ import Papa from 'papaparse'
 import { supabase } from '../../../src/lib/supabase'
 import { useAuthStore } from '../../../src/store/authStore'
 import { Colors, Spacing, Fonts, Radius } from '../../../src/utils/constants'
+import { todayLocal } from '../../../src/utils/date'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -348,7 +349,7 @@ export default function ImportScreen() {
           .insert({
             title: row.title,
             artist_id: activeArtist.id,
-            date_written: row.dateWritten || new Date().toISOString().split('T')[0],
+            date_written: row.dateWritten || todayLocal(),
             status: 'logged',
             publishing_deal_id: dealId,
             ...(row.lyrics ? { lyrics: row.lyrics } : {}),

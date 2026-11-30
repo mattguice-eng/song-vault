@@ -19,6 +19,7 @@ import { Colors, Spacing, Fonts, Radius } from '../../../src/utils/constants'
 import { fetchSpotifyArtist } from '../../../src/lib/spotify'
 import { getGoogleAuthUrl } from '../../../src/lib/google-calendar'
 import { readFileForUpload } from '../../../src/lib/readFileForUpload'
+import { todayLocal } from '../../../src/utils/date'
 
 interface Deal extends PublishingDeal {
   publisher: Publisher
@@ -50,7 +51,7 @@ export default function ArtistDetailScreen() {
   const [savingDeal, setSavingDeal] = useState(false)
   const [dealForm, setDealForm] = useState({
     publisher_id: '',
-    start_date: new Date().toISOString().split('T')[0],
+    start_date: todayLocal(),
     end_date: '',
     notes: '',
     min_delivery: '',
@@ -95,7 +96,7 @@ export default function ArtistDetailScreen() {
 
   // ── Calendar ───────────────────────────────────────────────────────────
   const [calendarModalVisible, setCalendarModalVisible] = useState(false)
-  const [calendarSyncFrom, setCalendarSyncFrom] = useState(new Date().toISOString().split('T')[0])
+  const [calendarSyncFrom, setCalendarSyncFrom] = useState(todayLocal())
   const [syncingCalendar, setSyncingCalendar] = useState(false)
   const [calendarList, setCalendarList] = useState<{ id: string; summary: string; primary: boolean }[]>([])
   const [loadingCalendars, setLoadingCalendars] = useState(false)
@@ -528,7 +529,7 @@ export default function ArtistDetailScreen() {
     const nextType = getNextOptionType(parentDeal)
     if (!nextType) return
     // Suggest start date = parent deal end_date + 1 day
-    let suggestedStart = new Date().toISOString().split('T')[0]
+    let suggestedStart = todayLocal()
     if (parentDeal.end_date) {
       const d = new Date(parentDeal.end_date)
       d.setDate(d.getDate() + 1)
@@ -552,7 +553,7 @@ export default function ArtistDetailScreen() {
   const openAddDealModal = () => {
     setDealForm({
       publisher_id: '',
-      start_date: new Date().toISOString().split('T')[0],
+      start_date: todayLocal(),
       end_date: '',
       notes: '',
       min_delivery: '',
