@@ -7,6 +7,7 @@ import {
   TextInputProps,
   TouchableOpacity,
   ViewStyle,
+  Platform,
 } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { Colors, Radius, Spacing, Fonts } from '../utils/constants'
@@ -35,8 +36,9 @@ export const Input = forwardRef<TextInput, InputProps>(({
       <View style={[styles.inputWrapper, error ? styles.inputError : null]}>
         <TextInput
           ref={ref}
-          style={styles.input}
+          style={[styles.input, props.multiline && Platform.OS !== 'web' && styles.inputMultilineNative]}
           placeholderTextColor={Colors.textMuted}
+          keyboardAppearance="dark"
           secureTextEntry={isPassword && !showPassword}
           autoCapitalize="none"
           {...props}
@@ -91,6 +93,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     fontSize: Fonts.sizes.md,
     color: Colors.textPrimary,
+  },
+  // iOS ignores numberOfLines for sizing, so a multiline field stayed 52pt tall with
+  // vertically-centered text. Web keeps its original look.
+  inputMultilineNative: {
+    height: undefined,
+    minHeight: 96,
+    paddingTop: 14,
+    paddingBottom: 14,
+    textAlignVertical: 'top',
   },
   eyeIcon: {
     padding: Spacing.md,

@@ -1,10 +1,13 @@
 import { Tabs, Redirect } from 'expo-router'
+import { Platform } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuthStore } from '../../src/store/authStore'
 import { Colors } from '../../src/utils/constants'
+import { useIsCompact } from '../../src/utils/layout'
 
 export default function AppLayout() {
   const { session, profile, activeArtist } = useAuthStore()
+  const isCompact = useIsCompact()
 
   if (!session) {
     return <Redirect href="/(auth)/login" />
@@ -21,19 +24,25 @@ export default function AppLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
+        // Dark scene background so screen transitions don't flash white on iOS
+        sceneStyle: { backgroundColor: Colors.background },
         tabBarStyle: {
           backgroundColor: Colors.surface,
           borderTopColor: Colors.border,
           borderTopWidth: 1,
-          paddingBottom: 4,
-          height: 60,
+          // Web keeps its original fixed bar. On native, let React Navigation size the bar
+          // so it includes the home-indicator inset (a fixed 60pt bar squashes icons/labels
+          // into the home indicator on Face ID iPhones).
+          ...(Platform.OS === 'web' ? { paddingBottom: 4, height: 60 } : {}),
         },
         tabBarActiveTintColor: Colors.primary,
         tabBarInactiveTintColor: Colors.textMuted,
         tabBarLabelStyle: {
-          fontSize: 11,
+          // Up to 6 tabs on a phone: 11pt truncates "Publishers"
+          fontSize: isCompact ? 10 : 11,
           fontWeight: '600',
         },
+        tabBarAllowFontScaling: false,
       }}
     >
       <Tabs.Screen

@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { supabase } from '../src/lib/supabase'
 import { Colors, Spacing, Fonts, Radius } from '../src/utils/constants'
 import { Ionicons } from '@expo/vector-icons'
+import { todayLocal } from '../src/utils/date'
 
 /**
  * Google OAuth callback page.
@@ -22,7 +23,7 @@ export default function CalendarCallbackScreen() {
 
   const handleExchange = async () => {
     try {
-      if (typeof window === 'undefined') return
+      if (typeof window === 'undefined' || !window.location) return
 
       const params = new URLSearchParams(window.location.search)
       const code = params.get('code')
@@ -35,7 +36,7 @@ export default function CalendarCallbackScreen() {
       setArtistId(aId)
 
       // Get the sync_from date from localStorage
-      const syncFrom = localStorage.getItem(`calendar_sync_from_${aId}`) || new Date().toISOString().split('T')[0]
+      const syncFrom = localStorage.getItem(`calendar_sync_from_${aId}`) || todayLocal()
       localStorage.removeItem(`calendar_sync_from_${aId}`)
 
       // Step 1: Exchange code for tokens (don't sync yet)

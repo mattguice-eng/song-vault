@@ -9,7 +9,7 @@ import { Platform } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import * as DocumentPicker from 'expo-document-picker'
-import { Audio, AVPlaybackStatus } from 'expo-av'
+import { Audio, AVPlaybackStatus } from '../../../src/lib/audioCompat'
 import { supabase, withAuthRetry } from '../../../src/lib/supabase'
 import { useAuthStore } from '../../../src/store/authStore'
 import { StatusBadge } from '../../../src/components/StatusBadge'
@@ -18,7 +18,9 @@ import { DatePickerModal } from '../../../src/components/DatePickerModal'
 import { SongWithDetails, SongFile, Cowriter } from '../../../src/types/database'
 import { Colors, Spacing, Fonts, Radius, STATUS_LABELS } from '../../../src/utils/constants'
 import { sendSubmissionEmail } from '../../../src/lib/email'
+import { readFileForUpload } from '../../../src/lib/readFileForUpload'
 import { searchSpotifyTracks, getSpotifyTrack, SpotifyTrackResult } from '../../../src/lib/spotify'
+import { ARTIST_COLUMNS } from '../../../src/lib/artistColumns'
 
 export default function SongDetailScreen() {
   const { id, from } = useLocalSearchParams<{ id: string; from?: string }>()
@@ -95,7 +97,7 @@ export default function SongDetailScreen() {
             *,
             cowriters(*),
             files:song_files(*),
-            artist:artists(*),
+            artist:artists(${ARTIST_COLUMNS}),
             publishing_deal:publishing_deals(*, publisher:publishers(*))
           `)
           .eq('id', id)
@@ -121,7 +123,8 @@ export default function SongDetailScreen() {
         if (data.spotify_track_id && !data.spotify_release_date) {
           getSpotifyTrack(data.spotify_track_id).then((track) => {
             if (track?.releaseDate) {
-              supabase.from('songs').update({ spotify_release_date: track.releaseDate }).eq('id', data.id)
+              // Query builders are lazy: without .then() this update never ran
+              supabase.from('songs').update({ spotify_release_date: track.releaseDate }).eq('id', data.id).then(() => {})
               setSong((prev) => prev ? { ...prev, spotify_release_date: track.releaseDate } : prev)
             }
           })
@@ -372,7 +375,7 @@ export default function SongDetailScreen() {
       const path = `${song!.artist_id}/${id}/${fileType}_${Date.now()}.${ext}`
 
       // Get upload body — prefer raw File on web (fetch(uri) hangs in Chrome)
-      let uploadBody: Blob | File
+      let uploadBody: Blob | File | ArrayBuffer
       console.log('[upload] Platform:', Platform.OS, '| hasFile:', !!(file as any).file, '| uri:', file.uri?.substring(0, 60), '| mimeType:', file.mimeType)
       if (Platform.OS === 'web') {
         if ((file as any).file instanceof File) {
@@ -403,12 +406,11 @@ export default function SongDetailScreen() {
           }
         }
       } else {
-        const response = await fetch(file.uri)
-        if (!response.ok) throw new Error('Could not read the selected file. Please try again.')
-        uploadBody = await response.blob()
+        // Native: Blob uploads arrive empty in Supabase Storage — read as ArrayBuffer
+        uploadBody = (await readFileForUpload(file.uri)).body
       }
 
-      console.log('[upload] Upload body ready, size:', uploadBody.size, '| uploading to:', path)
+      console.log('[upload] Upload body ready, size:', uploadBody instanceof ArrayBuffer ? uploadBody.byteLength : uploadBody.size, '| uploading to:', path)
 
       const { error: uploadError } = await supabase.storage
         .from('song-files')
@@ -485,12 +487,10 @@ export default function SongDetailScreen() {
       const songTitle = song?.title?.replace(/[^a-z0-9]/gi, '_').toLowerCase() ?? 'recording'
       const fileName = `${songTitle}_worktape_${Date.now()}.m4a`
       const path = `${song!.artist_id}/${id}/${fileName}`
-      const response = await fetch(uri)
-      if (!response.ok) throw new Error('Could not read recording')
-      const blob = await response.blob()
+      const { body: recordingBody, size: recordingSize } = await readFileForUpload(uri)
       const { error: uploadError } = await supabase.storage
         .from('song-files')
-        .upload(path, blob, { contentType: 'audio/m4a' })
+        .upload(path, recordingBody, { contentType: 'audio/m4a' })
       if (uploadError) throw new Error(uploadError.message || 'Upload failed')
       const { data: signedData2, error: signErr2 } = await supabase.storage
         .from('song-files')
@@ -501,7 +501,7 @@ export default function SongDetailScreen() {
         file_name: fileName,
         file_url: signedData2.signedUrl,
         file_type: 'work_tape',
-        file_size: blob.size,
+        file_size: recordingSize,
         uploaded_by: profile!.id,
       })
       if (fileError) throw fileError
@@ -987,7 +987,7 @@ export default function SongDetailScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.scroll}>
         {/* Header */}
         <View style={styles.header}>
           <TouchableOpacity onPress={() => {
@@ -1613,7 +1613,7 @@ export default function SongDetailScreen() {
               />
               {spotifySearching && <ActivityIndicator size="small" color="#1DB954" style={{ marginLeft: 8 }} />}
             </View>
-            <ScrollView style={spotifyStyles.results} keyboardShouldPersistTaps="handled">
+            <ScrollView automaticallyAdjustKeyboardInsets style={spotifyStyles.results} keyboardShouldPersistTaps="handled">
               {spotifyResults.map((track) => (
                 <TouchableOpacity
                   key={track.id}
@@ -1774,7 +1774,7 @@ export default function SongDetailScreen() {
               <Ionicons name="close" size={24} color={Colors.textPrimary} />
             </TouchableOpacity>
           </View>
-          <ScrollView contentContainerStyle={{ padding: Spacing.lg, gap: Spacing.sm }}>
+          <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: Spacing.lg, gap: Spacing.sm }}>
             {playlists.length === 0 ? (
               <View style={{ alignItems: 'center', paddingVertical: Spacing.xxl, gap: Spacing.sm }}>
                 <Ionicons name="list-outline" size={40} color={Colors.textMuted} />

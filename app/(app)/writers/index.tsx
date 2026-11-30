@@ -6,6 +6,7 @@ import {
 import { router } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { TAB_SCREEN_EDGES } from '../../../src/utils/layout'
 import { supabase } from '../../../src/lib/supabase'
 import { useAuthStore } from '../../../src/store/authStore'
 import { Input } from '../../../src/components/Input'
@@ -111,14 +112,14 @@ export default function WritersScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView style={styles.container} edges={TAB_SCREEN_EDGES}>
         <ActivityIndicator color={Colors.primary} style={{ marginTop: Spacing.xxl }} />
       </SafeAreaView>
     )
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={TAB_SCREEN_EDGES}>
       <View style={styles.header}>
         <Text style={styles.title}>Writers</Text>
         <TouchableOpacity style={styles.addButton} onPress={openModal}>
@@ -209,9 +210,9 @@ export default function WritersScreen() {
       />
 
       {/* Add Writer Modal */}
-      <Modal visible={modalVisible} animationType="slide" presentationStyle="pageSheet">
+      <Modal visible={modalVisible} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setModalVisible(false)}>
         <SafeAreaView style={styles.modal}>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.modalScroll}>
+          <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={styles.modalScroll}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Add Writer</Text>
               <TouchableOpacity onPress={() => setModalVisible(false)}>

@@ -12,6 +12,40 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
+// ─── Caller authorization ──────────────────────────────────────────────────
+// This function runs with the service role and is deployed with verify_jwt=false,
+// so it must check the caller itself: a signed-in user who has access to the artist.
+// (Previously anyone holding the public anon key could act on any artist_id.)
+async function authorizeArtistCaller(
+  req: Request,
+  admin: any,
+  artistId: string | undefined,
+  allowedTeamRoles: string[] | 'any',
+): Promise<Response | null> {
+  const deny = (status: number, error: string) =>
+    new Response(JSON.stringify({ error }), {
+      status,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    })
+  const jwt = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
+  if (!jwt) return deny(401, 'Not signed in')
+  const { data: userData, error: userErr } = await admin.auth.getUser(jwt)
+  const userId = userData?.user?.id
+  if (userErr || !userId) return deny(401, 'Not signed in')
+  if (!artistId) return deny(400, 'artist_id is required')
+
+  const { data: artist } = await admin
+    .from('artists').select('id, manager_id, user_id').eq('id', artistId).maybeSingle()
+  if (!artist) return deny(404, 'Artist not found')
+  if (artist.manager_id === userId || artist.user_id === userId) return null
+
+  const { data: member } = await admin
+    .from('artist_team_members').select('role')
+    .eq('artist_id', artistId).eq('user_id', userId).maybeSingle()
+  if (member && (allowedTeamRoles === 'any' || allowedTeamRoles.includes(member.role))) return null
+  return deny(403, 'Not allowed for this artist')
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
@@ -33,6 +67,8 @@ Deno.serve(async (req) => {
     console.log('[invite-artist] SUPABASE_URL:', SUPABASE_URL ? 'set' : 'MISSING')
     console.log('[invite-artist] SERVICE_KEY:', SUPABASE_SERVICE_KEY ? 'set' : 'MISSING')
     const supabaseAdmin = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY)
+    const denied = await authorizeArtistCaller(req, supabaseAdmin, artist_id, ['manager', 'admin'])
+    if (denied) return denied
 
     // Check if a user with this email already exists via profiles table
     console.log('[invite-artist] checking profiles table...')

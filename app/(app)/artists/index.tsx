@@ -6,6 +6,7 @@ import {
 import { router } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { TAB_SCREEN_EDGES } from '../../../src/utils/layout'
 import { supabase } from '../../../src/lib/supabase'
 import { useAuthStore } from '../../../src/store/authStore'
 import { Artist } from '../../../src/types/database'
@@ -13,6 +14,7 @@ import { Input } from '../../../src/components/Input'
 import { Button } from '../../../src/components/Button'
 import { Colors, Spacing, Fonts, Radius } from '../../../src/utils/constants'
 import { fetchSpotifyArtist } from '../../../src/lib/spotify'
+import { ARTIST_COLUMNS } from '../../../src/lib/artistColumns'
 
 export default function ArtistsScreen() {
   const { profile, setActiveArtist } = useAuthStore()
@@ -31,7 +33,7 @@ export default function ArtistsScreen() {
     // Fetch artists you own
     const { data: owned } = await supabase
       .from('artists')
-      .select('*')
+      .select(ARTIST_COLUMNS)
       .eq('manager_id', profile?.id)
       .order('stage_name')
 
@@ -46,7 +48,7 @@ export default function ArtistsScreen() {
     if (teamArtistIds.length > 0) {
       const { data: ta } = await supabase
         .from('artists')
-        .select('*')
+        .select(ARTIST_COLUMNS)
         .in('id', teamArtistIds)
         .order('stage_name')
       teamArtists = (ta ?? []) as Artist[]
@@ -132,14 +134,14 @@ export default function ArtistsScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView style={styles.container} edges={TAB_SCREEN_EDGES}>
         <ActivityIndicator color={Colors.primary} style={{ marginTop: Spacing.xxl }} />
       </SafeAreaView>
     )
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={TAB_SCREEN_EDGES}>
       <View style={styles.header}>
         <Text style={styles.title}>Artists</Text>
         <TouchableOpacity style={styles.addButton} onPress={() => setModalVisible(true)}>
@@ -213,7 +215,7 @@ export default function ArtistsScreen() {
       />
 
       {/* Add Artist Modal */}
-      <Modal visible={modalVisible} animationType="slide" presentationStyle="pageSheet">
+      <Modal visible={modalVisible} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setModalVisible(false)}>
         <View style={styles.modal}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Add Artist</Text>

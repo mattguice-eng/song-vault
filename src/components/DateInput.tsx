@@ -56,7 +56,10 @@ export function DateInput({ label, value, onChange, placeholder, error, hint }: 
           onChangeText={onChange}
           placeholder={placeholder ?? 'YYYY-MM-DD'}
           placeholderTextColor={Colors.textMuted}
-          keyboardType="numeric"
+          // iOS "numeric" is a decimal pad with no "-" key, so YYYY-MM-DD couldn't be typed
+          keyboardType={Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'numeric'}
+          keyboardAppearance="dark"
+          maxLength={10}
         />
       </View>
       {error && <Text style={styles.errorText}>{error}</Text>}

@@ -1,8 +1,10 @@
 import { useEffect, useRef } from 'react'
 import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
+import { Platform } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { supabase } from '../src/lib/supabase'
+import { Colors } from '../src/utils/constants'
 import { useAuthStore } from '../src/store/authStore'
 
 export default function RootLayout() {
@@ -10,7 +12,8 @@ export default function RootLayout() {
   const initializedRef = useRef(false) // tracks whether we've resolved the initial session
 
   useEffect(() => {
-    const isCallback = typeof window !== 'undefined' &&
+    // window exists on native too, but window.location does not — only check on web
+    const isCallback = Platform.OS === 'web' && typeof window !== 'undefined' && !!window.location &&
       (window.location.pathname.includes('/callback') || window.location.pathname.includes('/calendar-callback'))
 
     // Helper: apply session and fetch profile
@@ -85,9 +88,9 @@ export default function RootLayout() {
   }, [])
 
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: Colors.background }}>
       <StatusBar style="light" />
-      <Stack screenOptions={{ headerShown: false }}>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: Colors.background } }}>
         <Stack.Screen name="index" />
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="(app)" />

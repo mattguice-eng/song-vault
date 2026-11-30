@@ -15,12 +15,14 @@ import {
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { TAB_SCREEN_EDGES, useIsCompact } from '../../src/utils/layout'
 import { supabase, withAuthRetry } from '../../src/lib/supabase'
 import { useAuthStore } from '../../src/store/authStore'
 import { SongCard } from '../../src/components/SongCard'
 import { SongWithDetails, Artist, PublishingDeal, Publisher, WriteSession } from '../../src/types/database'
 import { Colors, Spacing, Fonts, Radius } from '../../src/utils/constants'
 import { formatEventDate, formatEventTime } from '../../src/lib/google-calendar'
+import { ARTIST_COLUMNS } from '../../src/lib/artistColumns'
 
 interface Stats {
   totalCatalog: number       // all songs for this artist ever
@@ -42,6 +44,7 @@ const PERIOD_LABELS: Record<string, string> = {
 export default function DashboardScreen() {
   const { artistId: routeArtistId } = useLocalSearchParams<{ artistId?: string }>()
   const { profile, activeArtist, setActiveArtist, songwriterProfile } = useAuthStore()
+  const isCompact = useIsCompact() // phone width: stack header title above action buttons
   const [songs, setSongs] = useState<SongWithDetails[]>([])
   const [artists, setArtists] = useState<Artist[]>([])
   const [activeDeals, setActiveDeals] = useState<DealWithPublisher[]>([])
@@ -101,7 +104,7 @@ export default function DashboardScreen() {
     // Fetch artists you own
     const { data: owned, error: ownedErr } = await supabase
       .from('artists')
-      .select('*')
+      .select(ARTIST_COLUMNS)
       .eq('manager_id', profile!.id)
       .order('stage_name')
 
@@ -121,7 +124,7 @@ export default function DashboardScreen() {
     if (teamArtistIds.length > 0) {
       const { data: ta } = await supabase
         .from('artists')
-        .select('*')
+        .select(ARTIST_COLUMNS)
         .in('id', teamArtistIds)
         .order('stage_name')
       teamArtists = (ta ?? []) as Artist[]
@@ -190,18 +193,18 @@ export default function DashboardScreen() {
           return
         }
         artistId = activeArtist.id
-        setCalendarConnected(!!activeArtist.google_refresh_token)
+        setCalendarConnected(!!activeArtist.google_calendar_connected)
       } else {
         // Artist: find their own artist record
         const { data: artistData } = await supabase
           .from('artists')
-          .select('*')
+          .select(ARTIST_COLUMNS)
           .eq('user_id', profile!.id)
           .single()
         artistId = artistData?.id ?? null
         if (artistData) {
           setArtistRecord(artistData as Artist)
-          setCalendarConnected(!!(artistData as any).google_refresh_token)
+          setCalendarConnected(!!(artistData as any).google_calendar_connected)
         }
       }
 
@@ -699,7 +702,7 @@ export default function DashboardScreen() {
   // ─── Manager: no artist selected → show artist picker ───────────────────────
   if (isManager && !activeArtist) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView style={styles.container} edges={TAB_SCREEN_EDGES}>
         <View style={styles.pickerHeader}>
           <Text style={styles.greeting}>{greeting()},</Text>
           <Text style={styles.name}>{profile?.full_name?.split(' ')[0] ?? 'there'} 👋</Text>
@@ -772,7 +775,7 @@ export default function DashboardScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView style={styles.container} edges={TAB_SCREEN_EDGES}>
         <ActivityIndicator color={Colors.primary} style={{ marginTop: Spacing.xxl }} />
       </SafeAreaView>
     )
@@ -781,14 +784,14 @@ export default function DashboardScreen() {
   // ── Artist / Writer portal view ─────────────────────────────────────────
   if (isArtist || isWriter) {
     return (
-      <SafeAreaView style={styles.container}>
-        <ScrollView
+      <SafeAreaView style={styles.container} edges={TAB_SCREEN_EDGES}>
+        <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
           contentContainerStyle={styles.scroll}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}
         >
           {/* Header */}
-          <View style={styles.header}>
-            <View style={styles.headerLeft}>
+          <View style={[styles.header, isCompact && styles.headerCompact]}>
+            <View style={[styles.headerLeft, isCompact && styles.headerLeftCompact]}>
               <View style={styles.artistHeaderRow}>
                 {isArtist && artistRecord && (
                   <View style={styles.artistProfilePic}>
@@ -922,7 +925,7 @@ export default function DashboardScreen() {
                 autoFocus
               />
             </View>
-            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: Spacing.lg, paddingBottom: Spacing.xl }}>
+            <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: Spacing.lg, paddingBottom: Spacing.xl }}>
               {filteredLinkSongs.length === 0 ? (
                 <View style={{ paddingVertical: Spacing.xl, alignItems: 'center' }}>
                   <Text style={{ color: Colors.textMuted }}>No songs found</Text>
@@ -965,7 +968,7 @@ export default function DashboardScreen() {
                 {selectedEventIds.size} of {previewEvents.length} selected
               </Text>
             </View>
-            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: Spacing.lg, paddingBottom: 100 }}>
+            <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: Spacing.lg, paddingBottom: 100 }}>
               {cancelledSessions.length > 0 && (
                 <View style={{ marginBottom: Spacing.md }}>
                   <Text style={{ fontSize: Fonts.sizes.xs, fontWeight: '600', color: Colors.error, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: Spacing.sm }}>
@@ -1057,16 +1060,16 @@ export default function DashboardScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <ScrollView
+    <SafeAreaView style={styles.container} edges={TAB_SCREEN_EDGES}>
+      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
         contentContainerStyle={styles.scroll}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
         }
       >
         {/* Header */}
-        <View style={styles.header}>
-          <View style={styles.headerLeft}>
+        <View style={[styles.header, isCompact && styles.headerCompact]}>
+          <View style={[styles.headerLeft, isCompact && styles.headerLeftCompact]}>
             {isManager ? (
               <TouchableOpacity onPress={() => setActiveArtist(null)} style={styles.artistSwitcher}>
                 <Ionicons name="chevron-back" size={16} color={Colors.primary} />
@@ -1134,7 +1137,7 @@ export default function DashboardScreen() {
         {stats.needsAttention > 0 && (
           <TouchableOpacity
             style={styles.attentionBanner}
-            onPress={() => router.push('/(app)/songs/index')}
+            onPress={() => router.push('/(app)/songs')}
           >
             <Ionicons name="warning-outline" size={18} color={Colors.warning} />
             <Text style={styles.attentionText}>
@@ -1280,7 +1283,7 @@ export default function DashboardScreen() {
               autoFocus
             />
           </View>
-          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: Spacing.lg, paddingBottom: Spacing.xl }}>
+          <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: Spacing.lg, paddingBottom: Spacing.xl }}>
             {filteredLinkSongs.length === 0 ? (
               <View style={{ paddingVertical: Spacing.xl, alignItems: 'center' }}>
                 <Text style={{ color: Colors.textMuted }}>No songs found</Text>
@@ -1323,7 +1326,7 @@ export default function DashboardScreen() {
               {selectedEventIds.size} of {previewEvents.length} selected
             </Text>
           </View>
-          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: Spacing.lg, paddingBottom: 100 }}>
+          <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: Spacing.lg, paddingBottom: 100 }}>
             {/* Cancelled sessions */}
             {cancelledSessions.length > 0 && (
               <View style={{ marginBottom: Spacing.md }}>
@@ -1476,6 +1479,9 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end', marginBottom: Spacing.lg,
   },
   headerLeft: { flex: 1, marginRight: Spacing.sm },
+  // Phone width: name gets the full row, Export / New Song drop below it
+  headerCompact: { flexDirection: 'column', alignItems: 'stretch', gap: Spacing.md },
+  headerLeftCompact: { flex: 0, marginRight: 0 },
   artistHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
   artistProfilePic: {
     width: 52, height: 52, borderRadius: 26,

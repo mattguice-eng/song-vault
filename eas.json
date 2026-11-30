@@ -1,0 +1,43 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "base": {
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://wheeebiygrbvoueboksz.supabase.co"
+      }
+    },
+    "development": {
+      "extends": "base",
+      "developmentClient": true,
+      "distribution": "internal",
+      "environment": "development"
+    },
+    "preview": {
+      "extends": "base",
+      "distribution": "internal",
+      "environment": "preview"
+    },
+    "production": {
+      "extends": "base",
+      "distribution": "store",
+      "environment": "production",
+      "ios": {
+        "autoIncrement": true
+      }
+    }
+  },
+  "submit": {
+    "production": {
+      "ios": {
+        "ascAppId": "6840826780",
+        "appleTeamId": "94J3TVU22K",
+        "ascApiKeyPath": "/workspace/secrets-eng/AuthKey_CTXU675C7D.p8",
+        "ascApiKeyIssuerId": "43af2c30-fc27-4114-a565-16789490732a",
+        "ascApiKeyId": "CTXU675C7D"
+      }
+    }
+  }
+}

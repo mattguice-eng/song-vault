@@ -1,17 +1,24 @@
-// Spotify Client Credentials flow — fetches artist images from public Spotify data
-// Requires EXPO_PUBLIC_SPOTIFY_CLIENT_ID and EXPO_PUBLIC_SPOTIFY_CLIENT_SECRET in .env
+// Spotify lookups (Client Credentials flow) go through the `spotify` Supabase Edge
+// Function, which holds SPOTIFY_CLIENT_ID / SPOTIFY_CLIENT_SECRET server-side.
+//
+// TEMPORARY fallback: if the edge function isn't configured yet (its secrets aren't set)
+// and the build still has the legacy EXPO_PUBLIC_SPOTIFY_* vars, call Spotify directly.
+// Remove the fallback (and the EXPO_PUBLIC_SPOTIFY_CLIENT_SECRET env var in Vercel)
+// once the function secrets are set and the Spotify secret has been rotated.
+import { supabase } from './supabase'
 
-const CLIENT_ID = process.env.EXPO_PUBLIC_SPOTIFY_CLIENT_ID
-const CLIENT_SECRET = process.env.EXPO_PUBLIC_SPOTIFY_CLIENT_SECRET
+const LEGACY_CLIENT_ID = process.env.EXPO_PUBLIC_SPOTIFY_CLIENT_ID
+const LEGACY_CLIENT_SECRET = process.env.EXPO_PUBLIC_SPOTIFY_CLIENT_SECRET
+const hasLegacyCredentials = !!(LEGACY_CLIENT_ID && LEGACY_CLIENT_SECRET)
 
 let cachedToken: { token: string; expiresAt: number } | null = null
 
-async function getAccessToken(): Promise<string> {
+async function getLegacyAccessToken(): Promise<string> {
   if (cachedToken && Date.now() < cachedToken.expiresAt) {
     return cachedToken.token
   }
 
-  const credentials = btoa(`${CLIENT_ID}:${CLIENT_SECRET}`)
+  const credentials = btoa(`${LEGACY_CLIENT_ID}:${LEGACY_CLIENT_SECRET}`)
   const response = await fetch('https://accounts.spotify.com/api/token', {
     method: 'POST',
     headers: {
@@ -29,6 +36,31 @@ async function getAccessToken(): Promise<string> {
     expiresAt: Date.now() + (data.expires_in - 60) * 1000,
   }
   return cachedToken.token
+}
+
+type SpotifyRequest =
+  | { action: 'search_tracks'; query: string }
+  | { action: 'track'; id: string }
+  | { action: 'artist'; id: string }
+
+/** Returns { status, data } from Spotify via the edge function (or the legacy direct path). */
+async function spotifyRequest(req: SpotifyRequest): Promise<{ status: number; data: any }> {
+  const { data, error } = await supabase.functions.invoke('spotify', { body: req })
+  if (!error) return { status: 200, data }
+
+  const status: number = (error as any)?.context?.status ?? 0
+  // 404 etc. from Spotify itself: report it. 503 = function not configured; other
+  // failures (function missing, network): fall back to the legacy path if available.
+  if (status && status !== 503 && status < 500) return { status, data: null }
+  if (!hasLegacyCredentials) return { status: status || 503, data: null }
+
+  const token = await getLegacyAccessToken()
+  const url =
+    req.action === 'search_tracks'
+      ? `https://api.spotify.com/v1/search?q=${encodeURIComponent(req.query)}&type=track&limit=6`
+      : `https://api.spotify.com/v1/${req.action === 'track' ? 'tracks' : 'artists'}/${req.id}`
+  const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } })
+  return { status: response.status, data: response.ok ? await response.json() : null }
 }
 
 // Extract artist ID from a Spotify URL
@@ -62,14 +94,14 @@ export interface SpotifyTrackResult {
 }
 
 export async function searchSpotifyTracks(query: string): Promise<SpotifyTrackResult[]> {
-  if (!CLIENT_ID || !CLIENT_SECRET) return []
-  const token = await getAccessToken()
-  const response = await fetch(
-    `https://api.spotify.com/v1/search?q=${encodeURIComponent(query)}&type=track&limit=6`,
-    { headers: { Authorization: `Bearer ${token}` } }
-  )
-  if (!response.ok) return []
-  const data = await response.json()
+  let res: { status: number; data: any }
+  try {
+    res = await spotifyRequest({ action: 'search_tracks', query })
+  } catch {
+    return []
+  }
+  if (res.status !== 200 || !res.data) return []
+  const data = res.data
   return (data.tracks?.items ?? []).map((t: any) => ({
     id: t.id,
     name: t.name,
@@ -82,14 +114,10 @@ export async function searchSpotifyTracks(query: string): Promise<SpotifyTrackRe
 }
 
 export async function getSpotifyTrack(trackId: string): Promise<SpotifyTrackResult | null> {
-  if (!CLIENT_ID || !CLIENT_SECRET) return null
   try {
-    const token = await getAccessToken()
-    const response = await fetch(`https://api.spotify.com/v1/tracks/${trackId}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-    if (!response.ok) return null
-    const t = await response.json()
+    const res = await spotifyRequest({ action: 'track', id: trackId })
+    if (res.status !== 200 || !res.data) return null
+    const t = res.data
     return {
       id: t.id,
       name: t.name,
@@ -105,24 +133,17 @@ export async function getSpotifyTrack(trackId: string): Promise<SpotifyTrackResu
 }
 
 export async function fetchSpotifyArtist(spotifyUrlOrId: string): Promise<SpotifyArtistResult> {
-  if (!CLIENT_ID || !CLIENT_SECRET) {
-    throw new Error('Spotify credentials not configured. Add EXPO_PUBLIC_SPOTIFY_CLIENT_ID and EXPO_PUBLIC_SPOTIFY_CLIENT_SECRET to your .env file.')
-  }
-
   const artistId = extractSpotifyArtistId(spotifyUrlOrId)
   if (!artistId) throw new Error('Could not find a valid Spotify artist ID in that URL.')
 
-  const token = await getAccessToken()
-  const response = await fetch(`https://api.spotify.com/v1/artists/${artistId}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  })
-
-  if (!response.ok) {
-    if (response.status === 404) throw new Error('Artist not found on Spotify.')
+  const res = await spotifyRequest({ action: 'artist', id: artistId })
+  if (res.status !== 200 || !res.data) {
+    if (res.status === 404 || res.status === 400) throw new Error('Artist not found on Spotify.')
+    if (res.status === 503) throw new Error('Spotify lookup is not set up on the server yet.')
     throw new Error('Failed to fetch artist from Spotify.')
   }
 
-  const data = await response.json()
+  const data = res.data
   const imageUrl = data.images?.[0]?.url ?? null
 
   return {

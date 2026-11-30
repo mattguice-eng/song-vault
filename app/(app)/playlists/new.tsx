@@ -10,6 +10,7 @@ import * as ImagePicker from 'expo-image-picker'
 import { supabase } from '../../../src/lib/supabase'
 import { useAuthStore } from '../../../src/store/authStore'
 import { Colors, Spacing, Fonts, Radius } from '../../../src/utils/constants'
+import { readFileForUpload } from '../../../src/lib/readFileForUpload'
 
 interface SongOption {
   id: string
@@ -130,16 +131,15 @@ export default function NewPlaylistScreen() {
       setUploadingCover(true)
 
       // Upload immediately while blob: URL is still valid
-      const response = await fetch(asset.uri)
-      const blob = await response.blob()
-      console.log('[new-playlist] Blob fetched:', { type: blob.type, size: blob.size })
-
-      // Convert to Uint8Array for reliable Supabase upload on web
-      const arrayBuffer = await blob.arrayBuffer()
+      // Web: blob: URI → Blob → bytes. Native: read file:// URI directly (Blob uploads arrive empty).
+      const { body } = await readFileForUpload(asset.uri)
+      const blobType = body instanceof ArrayBuffer ? '' : body.type
+      const arrayBuffer = body instanceof ArrayBuffer ? body : await body.arrayBuffer()
+      console.log('[new-playlist] File read:', { type: blobType, size: arrayBuffer.byteLength })
       const uint8 = new Uint8Array(arrayBuffer)
 
       // Determine extension from blob MIME type (URI is blob: on web, no extension)
-      const mimeType = blob.type || asset.mimeType || 'image/jpeg'
+      const mimeType = blobType || asset.mimeType || 'image/jpeg'
       const mimeExt = mimeType.includes('png') ? 'png' : 'jpg'
       const path = `${resolvedArtistId}/playlist_cover_${Date.now()}.${mimeExt}`
 
@@ -295,7 +295,7 @@ export default function NewPlaylistScreen() {
         </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+      <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         {errorMsg ? (
           <View style={{ backgroundColor: `${Colors.error}15`, borderRadius: Radius.md, padding: Spacing.sm, marginBottom: Spacing.md }}>
             <Text style={{ color: Colors.error, fontSize: Fonts.sizes.sm }}>{errorMsg}</Text>

@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react'
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Modal, ActivityIndicator, Image,
+  Modal, ActivityIndicator, Image, Platform,
 } from 'react-native'
 import { router, useLocalSearchParams, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
@@ -18,6 +18,9 @@ import { Artist, Publisher, PublishingDeal, SongWithDetails } from '../../../src
 import { Colors, Spacing, Fonts, Radius } from '../../../src/utils/constants'
 import { fetchSpotifyArtist } from '../../../src/lib/spotify'
 import { getGoogleAuthUrl } from '../../../src/lib/google-calendar'
+import { readFileForUpload } from '../../../src/lib/readFileForUpload'
+import { todayLocal } from '../../../src/utils/date'
+import { ARTIST_COLUMNS } from '../../../src/lib/artistColumns'
 
 interface Deal extends PublishingDeal {
   publisher: Publisher
@@ -49,7 +52,7 @@ export default function ArtistDetailScreen() {
   const [savingDeal, setSavingDeal] = useState(false)
   const [dealForm, setDealForm] = useState({
     publisher_id: '',
-    start_date: new Date().toISOString().split('T')[0],
+    start_date: todayLocal(),
     end_date: '',
     notes: '',
     min_delivery: '',
@@ -94,7 +97,7 @@ export default function ArtistDetailScreen() {
 
   // ── Calendar ───────────────────────────────────────────────────────────
   const [calendarModalVisible, setCalendarModalVisible] = useState(false)
-  const [calendarSyncFrom, setCalendarSyncFrom] = useState(new Date().toISOString().split('T')[0])
+  const [calendarSyncFrom, setCalendarSyncFrom] = useState(todayLocal())
   const [syncingCalendar, setSyncingCalendar] = useState(false)
   const [calendarList, setCalendarList] = useState<{ id: string; summary: string; primary: boolean }[]>([])
   const [loadingCalendars, setLoadingCalendars] = useState(false)
@@ -122,7 +125,7 @@ export default function ArtistDetailScreen() {
 
   const fetchData = useCallback(async () => {
     const [artistRes, songsRes, dealsRes, publishersRes] = await Promise.all([
-      supabase.from('artists').select('*').eq('id', id).single(),
+      supabase.from('artists').select(ARTIST_COLUMNS).eq('id', id).single(),
       supabase
         .from('songs')
         .select('*, cowriters(*), files:song_files(*), artist:artists(id, stage_name)')
@@ -174,6 +177,24 @@ export default function ArtistDetailScreen() {
       .eq('accepted', false)
     setTeamInvites((invites ?? []) as TeamInvite[])
   }
+
+  // Web keeps tab screens mounted, so navigating artist -> artist reuses this component.
+  // Reset per-artist state when the id changes so the previous artist never flashes/sticks.
+  useEffect(() => {
+    setArtist(null)
+    setSongs([])
+    setDeals([])
+    setTeamMembers([])
+    setTeamInvites([])
+    setLoading(true)
+    setSuccessMsg('')
+    setPhotoError('')
+    setDealModalVisible(false)
+    setInviteModalVisible(false)
+    setTeamModalVisible(false)
+    setSpotifyModalVisible(false)
+    setPhotoActionVisible(false)
+  }, [id])
 
   useFocusEffect(useCallback(() => {
     fetchData()
@@ -330,7 +351,11 @@ export default function ArtistDetailScreen() {
   }
 
   const handleConnectCalendar = () => {
-    if (typeof window === 'undefined') return
+    if (Platform.OS !== 'web' || typeof window === 'undefined') {
+      // Google Calendar OAuth currently redirects back to the web app only
+      setDealDeleteError('Connect Google Calendar from the Song Vault web app. Syncing works here once connected.')
+      return
+    }
     // Store sync_from date so the callback page can use it
     localStorage.setItem(`calendar_sync_from_${id}`, calendarSyncFrom)
     // Redirect to Google OAuth
@@ -505,7 +530,7 @@ export default function ArtistDetailScreen() {
     const nextType = getNextOptionType(parentDeal)
     if (!nextType) return
     // Suggest start date = parent deal end_date + 1 day
-    let suggestedStart = new Date().toISOString().split('T')[0]
+    let suggestedStart = todayLocal()
     if (parentDeal.end_date) {
       const d = new Date(parentDeal.end_date)
       d.setDate(d.getDate() + 1)
@@ -529,7 +554,7 @@ export default function ArtistDetailScreen() {
   const openAddDealModal = () => {
     setDealForm({
       publisher_id: '',
-      start_date: new Date().toISOString().split('T')[0],
+      start_date: todayLocal(),
       end_date: '',
       notes: '',
       min_delivery: '',
@@ -564,12 +589,11 @@ export default function ArtistDetailScreen() {
       const ext = asset.uri.split('.').pop() ?? 'jpg'
       const path = `artists/${id}/avatar_${Date.now()}.${ext}`
 
-      const response = await fetch(asset.uri)
-      const blob = await response.blob()
+      const { body } = await readFileForUpload(asset.uri)
 
       const { error: uploadError } = await supabase.storage
         .from('song-files')
-        .upload(path, blob, { contentType: `image/${ext}`, upsert: true })
+        .upload(path, body, { contentType: `image/${ext}`, upsert: true })
 
       if (uploadError) throw uploadError
 
@@ -760,7 +784,7 @@ export default function ArtistDetailScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.scroll}>
         {/* Header */}
         <View style={styles.header}>
           <TouchableOpacity onPress={() => router.replace({ pathname: '/(app)/dashboard', params: { artistId: id as string } })}>
@@ -884,7 +908,7 @@ export default function ArtistDetailScreen() {
             <Text style={styles.sectionTitle}>Writing Calendar</Text>
           </View>
 
-          {artist.google_refresh_token ? (
+          {artist.google_calendar_connected ? (
             // Connected — show status + sync button
             <View style={styles.calendarCard}>
               <View style={styles.calendarConnected}>
@@ -1164,7 +1188,7 @@ export default function ArtistDetailScreen() {
       </Modal>
 
       {/* Photo Action Sheet */}
-      <Modal visible={photoActionVisible} animationType="fade" transparent>
+      <Modal visible={photoActionVisible} animationType="fade" transparent onRequestClose={() => setPhotoActionVisible(false)}>
         <TouchableOpacity
           style={styles.actionSheetOverlay}
           activeOpacity={1}
@@ -1204,7 +1228,7 @@ export default function ArtistDetailScreen() {
       </Modal>
 
       {/* Spotify Modal */}
-      <Modal visible={spotifyModalVisible} animationType="slide" presentationStyle="pageSheet">
+      <Modal visible={spotifyModalVisible} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setSpotifyModalVisible(false)}>
         <View style={styles.modal}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Pull from Spotify</Text>
@@ -1297,7 +1321,7 @@ export default function ArtistDetailScreen() {
               <Text style={[styles.calendarSyncText, { color: Colors.textMuted }]}>Deselect All</Text>
             </TouchableOpacity>
           </View>
-          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: Spacing.lg, paddingBottom: 100 }}>
+          <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: Spacing.lg, paddingBottom: 100 }}>
             {/* Cancelled sessions */}
             {cancelledSessions.length > 0 && (
               <View style={{ marginBottom: Spacing.md }}>
@@ -1390,9 +1414,9 @@ export default function ArtistDetailScreen() {
       </Modal>
 
       {/* Add Deal Modal */}
-      <Modal visible={dealModalVisible} animationType="slide" presentationStyle="pageSheet">
+      <Modal visible={dealModalVisible} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setDealModalVisible(false)}>
         <SafeAreaView style={styles.modalSafe}>
-          <ScrollView
+          <ScrollView automaticallyAdjustKeyboardInsets
             contentContainerStyle={styles.modalScroll}
             keyboardShouldPersistTaps="handled"
           >

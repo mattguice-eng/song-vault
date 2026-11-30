@@ -12,6 +12,8 @@ import { Input } from '../../../src/components/Input'
 import { Button } from '../../../src/components/Button'
 import { DatePickerModal } from '../../../src/components/DatePickerModal'
 import { Colors, Spacing, Fonts, Radius, PRO_OPTIONS } from '../../../src/utils/constants'
+import { todayLocal } from '../../../src/utils/date'
+import { ARTIST_COLUMNS } from '../../../src/lib/artistColumns'
 
 interface Songwriter {
   id: string; name: string; ipi_number: string | null
@@ -59,7 +61,7 @@ export default function NewSongScreen() {
   }>()
   const isManager = profile?.role === 'manager'
   const [title, setTitle] = useState('')
-  const [dateWritten, setDateWritten] = useState(new Date().toISOString().split('T')[0])
+  const [dateWritten, setDateWritten] = useState(todayLocal())
   const [notes, setNotes] = useState('')
   const [cowriters, setCowriters] = useState<CowriterForm[]>([emptyCowriter()])
   const [artistId, setArtistId] = useState<string | null>(null)
@@ -81,7 +83,7 @@ export default function NewSongScreen() {
       setFromCalendar(hasCalendarPrefill)
       setWriteSessionId(params.from_write_session ?? null)
       setTitle('')
-      setDateWritten(params.prefill_date ?? new Date().toISOString().split('T')[0])
+      setDateWritten(params.prefill_date ?? todayLocal())
       setNotes(params.prefill_location ? `📍 ${params.prefill_location}` : '')
       setCowriters([emptyCowriter()])
       setErrors({})
@@ -99,10 +101,10 @@ export default function NewSongScreen() {
       if (isManager && activeArtist) {
         resolvedArtistId = activeArtist.id
         // Fetch full artist record (activeArtist may be partial)
-        const { data } = await supabase.from('artists').select('*').eq('id', activeArtist.id).single()
+        const { data } = await supabase.from('artists').select(ARTIST_COLUMNS).eq('id', activeArtist.id).single()
         artistRecord = data ?? activeArtist
       } else {
-        const { data } = await supabase.from('artists').select('*').eq('user_id', profile!.id).single()
+        const { data } = await supabase.from('artists').select(ARTIST_COLUMNS).eq('user_id', profile!.id).single()
         resolvedArtistId = data?.id ?? null
         artistRecord = data
       }
@@ -192,7 +194,7 @@ export default function NewSongScreen() {
                   .select('id, name, ipi_number, pro, publisher_name, publisher_id, publisher:publishers(id, name)')
                   .ilike('name', `%${lastName}%`)
                   .limit(5)
-                lastNameMatches = (data ?? []) as Songwriter[]
+                lastNameMatches = (data ?? []) as unknown as Songwriter[]
               }
 
               const allMatches = [...(fullMatches ?? []), ...lastNameMatches] as Songwriter[]
@@ -263,7 +265,7 @@ export default function NewSongScreen() {
       .select('id, name, ipi_number, pro, publisher_name, publisher_id, publisher:publishers(id, name)')
       .order('name')
       .limit(50)
-    setEcosystemWriters((allWriters ?? []) as Songwriter[])
+    setEcosystemWriters((allWriters ?? []) as unknown as Songwriter[])
   }
 
   // Two-tier search: ecosystem first, then global registry
@@ -279,7 +281,7 @@ export default function NewSongScreen() {
       .select('id, name, ipi_number, pro, publisher_name, publisher_id, publisher:publishers(id, name)')
       .ilike('name', `%${query}%`)
       .limit(8)
-    updateCowriter(cw.id, { searchResults: (data ?? []) as Songwriter[], searching: false })
+    updateCowriter(cw.id, { searchResults: (data ?? []) as unknown as Songwriter[], searching: false })
   }
 
   const selectWriter = (cw: CowriterForm, writer: Songwriter) => {

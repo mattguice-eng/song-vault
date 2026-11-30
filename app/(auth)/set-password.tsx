@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { View, Text, StyleSheet, KeyboardAvoidingView, Platform, ScrollView } from 'react-native'
 import { router } from 'expo-router'
+import { SafeAreaView } from 'react-native-safe-area-context'
 import { supabase } from '../../src/lib/supabase'
 import { useAuthStore } from '../../src/store/authStore'
 import { Input } from '../../src/components/Input'
@@ -59,36 +60,38 @@ export default function SetPasswordScreen() {
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
-      <ScrollView contentContainerStyle={styles.inner} keyboardShouldPersistTaps="handled">
-        <View style={styles.header}>
-          <Text style={styles.title}>Welcome to Song Vault</Text>
-          <Text style={styles.subtitle}>Set a password to secure your account.</Text>
-        </View>
+    <SafeAreaView style={styles.container}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <ScrollView contentContainerStyle={styles.inner} keyboardShouldPersistTaps="handled">
+          <View style={styles.header}>
+            <Text style={styles.title}>Welcome to Song Vault</Text>
+            <Text style={styles.subtitle}>Set a password to secure your account.</Text>
+          </View>
 
-        <Input
-          label="New Password"
-          value={password}
-          onChangeText={setPassword}
-          isPassword
-          placeholder="At least 8 characters"
-        />
-        <Input
-          label="Confirm Password"
-          value={confirm}
-          onChangeText={setConfirm}
-          isPassword
-          placeholder="Re-enter your password"
-        />
+          <Input
+            label="New Password"
+            value={password}
+            onChangeText={setPassword}
+            isPassword
+            placeholder="At least 8 characters"
+          />
+          <Input
+            label="Confirm Password"
+            value={confirm}
+            onChangeText={setConfirm}
+            isPassword
+            placeholder="Re-enter your password"
+          />
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+          {error ? <Text style={styles.error}>{error}</Text> : null}
 
-        <Button title="Set Password & Enter" onPress={handleSetPassword} loading={loading} />
-      </ScrollView>
-    </KeyboardAvoidingView>
+          <Button title="Set Password & Enter" onPress={handleSetPassword} loading={loading} />
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   )
 }
 

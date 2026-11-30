@@ -11,6 +11,7 @@ import { supabase } from '../../../src/lib/supabase'
 import { useAuthStore } from '../../../src/store/authStore'
 import { SongWithDetails } from '../../../src/types/database'
 import { Colors, Spacing, Fonts, Radius } from '../../../src/utils/constants'
+import { todayLocal } from '../../../src/utils/date'
 
 interface DealInfo {
   id: string
@@ -154,6 +155,11 @@ export default function ExportScreen() {
   const handleExport = async () => {
     if (selectedSongs.length === 0) return
     if (exporting) return
+    if (Platform.OS !== 'web') {
+      // The ZIP download only exists on web; don't mark songs submitted without delivering a file
+      setExportError('Export for Publisher is available in the Song Vault web app for now.')
+      return
+    }
     setExporting(true)
     setExportError('')
     setExportSuccess('')
@@ -169,7 +175,7 @@ export default function ExportScreen() {
       // Use the first selected song's deal publisher for the folder name
       const primaryDeal = selectedSongs[0]?.deal
       const publisherName = primaryDeal?.publisher_name ?? 'Publisher'
-      const dateStr = new Date().toISOString().split('T')[0]
+      const dateStr = todayLocal()
       const folderName = `${sanitizeFilename(artistName)}_Export_${dateStr}`
 
       // ── 1. Generate CSV ──────────────────────────────────────────────
@@ -345,7 +351,7 @@ export default function ExportScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.content}>
         {/* Header */}
         <View style={styles.header}>
           <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>

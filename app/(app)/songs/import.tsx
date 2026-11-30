@@ -11,6 +11,7 @@ import Papa from 'papaparse'
 import { supabase } from '../../../src/lib/supabase'
 import { useAuthStore } from '../../../src/store/authStore'
 import { Colors, Spacing, Fonts, Radius } from '../../../src/utils/constants'
+import { todayLocal } from '../../../src/utils/date'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -348,7 +349,7 @@ export default function ImportScreen() {
           .insert({
             title: row.title,
             artist_id: activeArtist.id,
-            date_written: row.dateWritten || new Date().toISOString().split('T')[0],
+            date_written: row.dateWritten || todayLocal(),
             status: 'logged',
             publishing_deal_id: dealId,
             ...(row.lyrics ? { lyrics: row.lyrics } : {}),
@@ -412,7 +413,7 @@ export default function ImportScreen() {
           <Text style={styles.headerTitle}>Import Songs</Text>
           <View style={{ width: 24 }} />
         </View>
-        <ScrollView contentContainerStyle={styles.uploadContent}>
+        <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.uploadContent}>
           {!activeArtist ? (
             <View style={styles.centered}>
               <Ionicons name="person-outline" size={40} color={Colors.textMuted} />
@@ -528,7 +529,7 @@ export default function ImportScreen() {
           </Text>
         </View>
 
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: Spacing.md, gap: Spacing.sm }}>
+        <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets style={{ flex: 1 }} contentContainerStyle={{ padding: Spacing.md, gap: Spacing.sm }}>
           {duplicates.map((dup) => (
             <TouchableOpacity
               key={dup.rowIndex}
@@ -548,7 +549,7 @@ export default function ImportScreen() {
                 </View>
                 <View style={{
                   width: 28, height: 28, borderRadius: 14,
-                  backgroundColor: dup.keep ? Colors.success : Colors.surfaceLight,
+                  backgroundColor: dup.keep ? Colors.success : Colors.surfaceElevated,
                   alignItems: 'center', justifyContent: 'center',
                 }}>
                   <Ionicons
@@ -616,7 +617,7 @@ export default function ImportScreen() {
           </View>
         </View>
 
-        <ScrollView
+        <ScrollView automaticallyAdjustKeyboardInsets
           contentContainerStyle={styles.rowList}
           keyboardShouldPersistTaps="handled"
         >
@@ -812,7 +813,7 @@ export default function ImportScreen() {
   const failed = rows.filter((r) => r.importStatus === 'failed')
   return (
     <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.doneContent}>
+      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.doneContent}>
         <Ionicons name="checkmark-circle" size={64} color={Colors.success} />
         <Text style={styles.doneTitle}>Import Complete</Text>
         <Text style={styles.doneSub}>

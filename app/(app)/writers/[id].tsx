@@ -52,6 +52,19 @@ export default function WriterDetailScreen() {
     setLoading(false)
   }, [id])
 
+  // Reset per-writer state when the id changes (screen is reused on web)
+  useEffect(() => {
+    setWriter(null)
+    setForm({})
+    setEditing(false)
+    setLoading(true)
+    setSuccessMsg('')
+    setSongCount(0)
+    setShowLinkForm(false)
+    setLinkEmail('')
+    setLinkError('')
+  }, [id])
+
   useEffect(() => { fetchWriter() }, [fetchWriter])
 
   const handleLinkAccount = async () => {
@@ -128,7 +141,7 @@ export default function WriterDetailScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.scroll}>
         <View style={styles.header}>
           <TouchableOpacity onPress={() => router.back()}>
             <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
