@@ -29,7 +29,10 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "package": "com.songvault.app",
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.MODIFY_AUDIO_SETTINGS"
+      ]
     },
     "web": {
       "bundler": "metro",
@@ -53,6 +56,12 @@
         }
       ]
     ],
-    "owner": "elementmediagroups-team"
+    "owner": "elementmediagroups-team",
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "e15ca9d8-419b-467f-9293-f1484ff2fbbe"
+      }
+    }
   }
 }
