@@ -11,6 +11,7 @@ import {
 } from 'react-native'
 import { router } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
+import { SafeAreaView } from 'react-native-safe-area-context'
 import { supabase } from '../../src/lib/supabase'
 import { Input } from '../../src/components/Input'
 import { Button } from '../../src/components/Button'
@@ -90,104 +91,106 @@ export default function RegisterScreen() {
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-    >
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
+    <SafeAreaView style={styles.container}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
-        {/* Header */}
-        <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
-          <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
-        </TouchableOpacity>
-
-        <Text style={styles.heading}>Create Account</Text>
-        <Text style={styles.subheading}>Join Song Vault and never lose a song again.</Text>
-
-        {/* Role Selector */}
-        <Text style={styles.sectionLabel}>I am a...</Text>
-        <View style={styles.roleRow}>
-          {ROLES.map((r) => (
-            <TouchableOpacity
-              key={r.value}
-              style={[styles.roleCard, role === r.value && styles.roleCardActive]}
-              onPress={() => setRole(r.value)}
-            >
-              <Ionicons
-                name={r.icon as any}
-                size={24}
-                color={role === r.value ? Colors.primary : Colors.textMuted}
-              />
-              <Text style={[styles.roleLabel, role === r.value && styles.roleLabelActive]}>
-                {r.label}
-              </Text>
-              <Text style={styles.roleDescription}>{r.description}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
-        {/* Form */}
-        <Input
-          label="Full Name"
-          value={fullName}
-          onChangeText={setFullName}
-          autoCapitalize="words"
-          placeholder="Your name"
-          error={errors.fullName}
-        />
-        <Input
-          label="Email"
-          value={email}
-          onChangeText={setEmail}
-          keyboardType="email-address"
-          autoComplete="email"
-          placeholder="you@example.com"
-          error={errors.email}
-        />
-        <Input
-          label="Password"
-          value={password}
-          onChangeText={setPassword}
-          isPassword
-          placeholder="Min. 8 characters"
-          error={errors.password}
-        />
-        <Input
-          label="Confirm Password"
-          value={confirmPassword}
-          onChangeText={setConfirmPassword}
-          isPassword
-          placeholder="Repeat password"
-          error={errors.confirmPassword}
-        />
-
-        {success ? (
-          <View style={styles.successBox}>
-            <Ionicons name="checkmark-circle" size={24} color={Colors.success} />
-            <Text style={styles.successText}>
-              Account created! Check your email for a confirmation link, then sign in.
-            </Text>
-            <TouchableOpacity onPress={() => router.replace('/(auth)/login')}>
-              <Text style={styles.footerLink}>Go to Sign In →</Text>
-            </TouchableOpacity>
-          </View>
-        ) : (
-          <Button title="Create Account" onPress={handleRegister} loading={loading} />
-        )}
-
-        <TouchableOpacity
-          style={styles.footer}
-          onPress={() => router.replace('/(auth)/login')}
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
         >
-          <Text style={styles.footerText}>
-            Already have an account?{' '}
-            <Text style={styles.footerLink}>Sign in</Text>
-          </Text>
-        </TouchableOpacity>
-      </ScrollView>
-    </KeyboardAvoidingView>
+          {/* Header */}
+          <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
+            <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
+          </TouchableOpacity>
+
+          <Text style={styles.heading}>Create Account</Text>
+          <Text style={styles.subheading}>Join Song Vault and never lose a song again.</Text>
+
+          {/* Role Selector */}
+          <Text style={styles.sectionLabel}>I am a...</Text>
+          <View style={styles.roleRow}>
+            {ROLES.map((r) => (
+              <TouchableOpacity
+                key={r.value}
+                style={[styles.roleCard, role === r.value && styles.roleCardActive]}
+                onPress={() => setRole(r.value)}
+              >
+                <Ionicons
+                  name={r.icon as any}
+                  size={24}
+                  color={role === r.value ? Colors.primary : Colors.textMuted}
+                />
+                <Text style={[styles.roleLabel, role === r.value && styles.roleLabelActive]}>
+                  {r.label}
+                </Text>
+                <Text style={styles.roleDescription}>{r.description}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          {/* Form */}
+          <Input
+            label="Full Name"
+            value={fullName}
+            onChangeText={setFullName}
+            autoCapitalize="words"
+            placeholder="Your name"
+            error={errors.fullName}
+          />
+          <Input
+            label="Email"
+            value={email}
+            onChangeText={setEmail}
+            keyboardType="email-address"
+            autoComplete="email"
+            placeholder="you@example.com"
+            error={errors.email}
+          />
+          <Input
+            label="Password"
+            value={password}
+            onChangeText={setPassword}
+            isPassword
+            placeholder="Min. 8 characters"
+            error={errors.password}
+          />
+          <Input
+            label="Confirm Password"
+            value={confirmPassword}
+            onChangeText={setConfirmPassword}
+            isPassword
+            placeholder="Repeat password"
+            error={errors.confirmPassword}
+          />
+
+          {success ? (
+            <View style={styles.successBox}>
+              <Ionicons name="checkmark-circle" size={24} color={Colors.success} />
+              <Text style={styles.successText}>
+                Account created! Check your email for a confirmation link, then sign in.
+              </Text>
+              <TouchableOpacity onPress={() => router.replace('/(auth)/login')}>
+                <Text style={styles.footerLink}>Go to Sign In →</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <Button title="Create Account" onPress={handleRegister} loading={loading} />
+          )}
+
+          <TouchableOpacity
+            style={styles.footer}
+            onPress={() => router.replace('/(auth)/login')}
+          >
+            <Text style={styles.footerText}>
+              Already have an account?{' '}
+              <Text style={styles.footerLink}>Sign in</Text>
+            </Text>
+          </TouchableOpacity>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   )
 }
 

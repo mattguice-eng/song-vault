@@ -11,6 +11,7 @@ import {
 } from 'react-native'
 import { router } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
+import { SafeAreaView } from 'react-native-safe-area-context'
 import { supabase } from '../../src/lib/supabase'
 import { Input } from '../../src/components/Input'
 import { Button } from '../../src/components/Button'
@@ -50,80 +51,82 @@ export default function LoginScreen() {
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-    >
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
+    <SafeAreaView style={styles.container}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
-        {/* Logo / Brand */}
-        <View style={styles.brand}>
-          <View style={styles.logoIcon}>
-            <Ionicons name="musical-notes" size={32} color={Colors.primary} />
-          </View>
-          <Text style={styles.appName}>Song Vault</Text>
-          <Text style={styles.tagline}>Track every song. Miss nothing.</Text>
-        </View>
-
-        {/* Form */}
-        <View style={styles.form}>
-          <Input
-            label="Email"
-            value={email}
-            onChangeText={setEmail}
-            keyboardType="email-address"
-            autoComplete="email"
-            placeholder="you@example.com"
-            error={errors.email}
-            returnKeyType="next"
-            onSubmitEditing={() => passwordRef.current?.focus()}
-            blurOnSubmit={false}
-          />
-          <Input
-            ref={passwordRef}
-            label="Password"
-            value={password}
-            onChangeText={setPassword}
-            isPassword
-            placeholder="••••••••"
-            error={errors.password}
-            returnKeyType="go"
-            onSubmitEditing={handleLogin}
-          />
-
-          <Button title="Sign In" onPress={handleLogin} loading={loading} />
-
-          {/* Google sign-in redirects through the browser; native deep-link flow not wired up yet */}
-          {Platform.OS === 'web' && (
-            <>
-              <View style={styles.divider}>
-                <View style={styles.dividerLine} />
-                <Text style={styles.dividerText}>or</Text>
-                <View style={styles.dividerLine} />
-              </View>
-
-              <TouchableOpacity style={styles.googleButton} onPress={handleGoogleLogin}>
-                <Ionicons name="logo-google" size={20} color={Colors.textPrimary} />
-                <Text style={styles.googleButtonText}>Continue with Google</Text>
-              </TouchableOpacity>
-            </>
-          )}
-        </View>
-
-        {/* Footer */}
-        <TouchableOpacity
-          style={styles.footer}
-          onPress={() => router.push('/(auth)/register')}
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
         >
-          <Text style={styles.footerText}>
-            Don't have an account?{' '}
-            <Text style={styles.footerLink}>Sign up</Text>
-          </Text>
-        </TouchableOpacity>
-      </ScrollView>
-    </KeyboardAvoidingView>
+          {/* Logo / Brand */}
+          <View style={styles.brand}>
+            <View style={styles.logoIcon}>
+              <Ionicons name="musical-notes" size={32} color={Colors.primary} />
+            </View>
+            <Text style={styles.appName}>Song Vault</Text>
+            <Text style={styles.tagline}>Track every song. Miss nothing.</Text>
+          </View>
+
+          {/* Form */}
+          <View style={styles.form}>
+            <Input
+              label="Email"
+              value={email}
+              onChangeText={setEmail}
+              keyboardType="email-address"
+              autoComplete="email"
+              placeholder="you@example.com"
+              error={errors.email}
+              returnKeyType="next"
+              onSubmitEditing={() => passwordRef.current?.focus()}
+              blurOnSubmit={false}
+            />
+            <Input
+              ref={passwordRef}
+              label="Password"
+              value={password}
+              onChangeText={setPassword}
+              isPassword
+              placeholder="••••••••"
+              error={errors.password}
+              returnKeyType="go"
+              onSubmitEditing={handleLogin}
+            />
+
+            <Button title="Sign In" onPress={handleLogin} loading={loading} />
+
+            {/* Google sign-in redirects through the browser; native deep-link flow not wired up yet */}
+            {Platform.OS === 'web' && (
+              <>
+                <View style={styles.divider}>
+                  <View style={styles.dividerLine} />
+                  <Text style={styles.dividerText}>or</Text>
+                  <View style={styles.dividerLine} />
+                </View>
+
+                <TouchableOpacity style={styles.googleButton} onPress={handleGoogleLogin}>
+                  <Ionicons name="logo-google" size={20} color={Colors.textPrimary} />
+                  <Text style={styles.googleButtonText}>Continue with Google</Text>
+                </TouchableOpacity>
+              </>
+            )}
+          </View>
+
+          {/* Footer */}
+          <TouchableOpacity
+            style={styles.footer}
+            onPress={() => router.push('/(auth)/register')}
+          >
+            <Text style={styles.footerText}>
+              Don't have an account?{' '}
+              <Text style={styles.footerLink}>Sign up</Text>
+            </Text>
+          </TouchableOpacity>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   )
 }
 

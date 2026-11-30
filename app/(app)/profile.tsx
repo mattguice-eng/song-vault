@@ -5,6 +5,7 @@ import {
 } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { TAB_SCREEN_EDGES } from '../../src/utils/layout'
 import { supabase } from '../../src/lib/supabase'
 import { useAuthStore } from '../../src/store/authStore'
 import { Songwriter } from '../../src/types/database'
@@ -67,7 +68,7 @@ export default function ProfileScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={TAB_SCREEN_EDGES}>
       <ScrollView contentContainerStyle={styles.scroll}>
         <Text style={styles.title}>Profile</Text>
 

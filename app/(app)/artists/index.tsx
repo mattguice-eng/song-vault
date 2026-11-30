@@ -6,6 +6,7 @@ import {
 import { router } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { TAB_SCREEN_EDGES } from '../../../src/utils/layout'
 import { supabase } from '../../../src/lib/supabase'
 import { useAuthStore } from '../../../src/store/authStore'
 import { Artist } from '../../../src/types/database'
@@ -132,14 +133,14 @@ export default function ArtistsScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView style={styles.container} edges={TAB_SCREEN_EDGES}>
         <ActivityIndicator color={Colors.primary} style={{ marginTop: Spacing.xxl }} />
       </SafeAreaView>
     )
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={TAB_SCREEN_EDGES}>
       <View style={styles.header}>
         <Text style={styles.title}>Artists</Text>
         <TouchableOpacity style={styles.addButton} onPress={() => setModalVisible(true)}>

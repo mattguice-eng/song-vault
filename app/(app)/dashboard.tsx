@@ -15,6 +15,7 @@ import {
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { TAB_SCREEN_EDGES } from '../../src/utils/layout'
 import { supabase, withAuthRetry } from '../../src/lib/supabase'
 import { useAuthStore } from '../../src/store/authStore'
 import { SongCard } from '../../src/components/SongCard'
@@ -699,7 +700,7 @@ export default function DashboardScreen() {
   // ─── Manager: no artist selected → show artist picker ───────────────────────
   if (isManager && !activeArtist) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView style={styles.container} edges={TAB_SCREEN_EDGES}>
         <View style={styles.pickerHeader}>
           <Text style={styles.greeting}>{greeting()},</Text>
           <Text style={styles.name}>{profile?.full_name?.split(' ')[0] ?? 'there'} 👋</Text>
@@ -772,7 +773,7 @@ export default function DashboardScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView style={styles.container} edges={TAB_SCREEN_EDGES}>
         <ActivityIndicator color={Colors.primary} style={{ marginTop: Spacing.xxl }} />
       </SafeAreaView>
     )
@@ -781,7 +782,7 @@ export default function DashboardScreen() {
   // ── Artist / Writer portal view ─────────────────────────────────────────
   if (isArtist || isWriter) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView style={styles.container} edges={TAB_SCREEN_EDGES}>
         <ScrollView
           contentContainerStyle={styles.scroll}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}
@@ -1057,7 +1058,7 @@ export default function DashboardScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={TAB_SCREEN_EDGES}>
       <ScrollView
         contentContainerStyle={styles.scroll}
         refreshControl={

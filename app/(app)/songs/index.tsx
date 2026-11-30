@@ -14,6 +14,7 @@ import {
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { TAB_SCREEN_EDGES } from '../../../src/utils/layout'
 import { supabase, withAuthRetry } from '../../../src/lib/supabase'
 import { useAuthStore } from '../../../src/store/authStore'
 import { SongCard } from '../../../src/components/SongCard'
@@ -168,7 +169,7 @@ export default function SongsScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={TAB_SCREEN_EDGES}>
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.title}>Songs</Text>
