@@ -177,7 +177,14 @@ async function fetchCalendarEvents(
     maxResults: '250',
   })
 
-  // Only fetch events modified since last sync (for subsequent syncs)
+  // Only fetch events modified since last sync (for subsequent syncs).
+  // Google rejects updatedMin older than ~4 weeks (410 updatedMinTooLongAgo), which broke
+  // sync after the project sat idle. If the last sync is older than 20 days, skip the
+  // filter and fetch the whole window (already-imported events are filtered later).
+  const UPDATED_MIN_MAX_AGE_MS = 20 * 24 * 60 * 60 * 1000
+  if (updatedSince && Date.now() - new Date(updatedSince).getTime() > UPDATED_MIN_MAX_AGE_MS) {
+    updatedSince = undefined
+  }
   if (updatedSince) {
     params.set('updatedMin', new Date(updatedSince).toISOString())
     // When using updatedMin, orderBy must be 'updated' not 'startTime'

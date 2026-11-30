@@ -1,4 +1,4 @@
--- STAGED — DO NOT APPLY until the ios-testflight client code is merged to main AND the
+-- APPLIED 2026-11-30 ~10:20 AM CT (migration revoke_artists_refresh_token_select), after the
 -- Vercel deploy is live. The currently deployed web app (main @ e3b30bf) runs
 -- select('*') on public.artists, which fails with "permission denied" once table-level
 -- SELECT is replaced by column-level SELECT. (iOS build 5+ already selects explicit columns.)
