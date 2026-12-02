@@ -7,12 +7,14 @@ import { router } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { TAB_SCREEN_EDGES } from '../../../src/utils/layout'
-import { supabase } from '../../../src/lib/supabase'
+import { supabase, withAuthRetry } from '../../../src/lib/supabase'
 import { useAuthStore } from '../../../src/store/authStore'
 import { Input } from '../../../src/components/Input'
 import { Button } from '../../../src/components/Button'
 import { Publisher } from '../../../src/types/database'
 import { Colors, Spacing, Fonts, Radius, PRO_OPTIONS } from '../../../src/utils/constants'
+import { VerifiedBadge } from '../../../src/components/VerifiedBadge'
+import { WriterSearchHit, searchWriters, addWriterToAccount } from '../../../src/lib/writers'
 
 interface Songwriter {
   id: string
@@ -26,11 +28,33 @@ interface Songwriter {
   publisher_name: string | null
   publisher?: Publisher
   notes: string | null
+  writer_id: string | null
 }
 
 const emptyForm = {
   name: '', legal_name: '', email: '', phone: '',
   ipi_number: '', pro: '', publisher_id: '', publisher_name: '', notes: '',
+}
+
+function HitCard({ hit, onUse, busy, actionLabel = 'Add to my writers' }: { hit: WriterSearchHit; onUse: () => void; busy: boolean; actionLabel?: string }) {
+  const pub = hit.publishers.map((p) => p.name).filter(Boolean).join(', ')
+  return (
+    <View style={styles.hitCard}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <View style={styles.nameRow}>
+          <Text style={styles.writerName}>{hit.display_name}</Text>
+          {hit.is_member && <Text style={styles.memberTag}>Member</Text>}
+        </View>
+        {hit.email && <Text style={styles.metaText}>{hit.email}</Text>}
+        {hit.ipi && <Text style={styles.metaText}>IPI: {hit.ipi}</Text>}
+        {(hit.pro || pub) && <Text style={styles.metaText}>{[hit.pro, pub].filter(Boolean).join(' · ')}</Text>}
+        <VerifiedBadge verified={hit.verified} hasInfo={!!(hit.pro || pub || hit.ipi)} compact />
+      </View>
+      <TouchableOpacity style={styles.hitBtn} onPress={onUse} disabled={busy}>
+        <Text style={styles.hitBtnText}>{busy ? '...' : actionLabel}</Text>
+      </TouchableOpacity>
+    </View>
+  )
 }
 
 export default function WritersScreen() {
@@ -45,20 +69,82 @@ export default function WritersScreen() {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [publishers, setPublishers] = useState<Publisher[]>([])
   const [successMsg, setSuccessMsg] = useState('')
+  // writer_id -> current publishing info was confirmed by the writer
+  const [verifiedMap, setVerifiedMap] = useState<Record<string, boolean>>({})
+  // other SongVault writers (any account) matching the search / the name being typed
+  const [hits, setHits] = useState<WriterSearchHit[]>([])
+  const [formHits, setFormHits] = useState<WriterSearchHit[]>([])
+  const [linkingId, setLinkingId] = useState<string | null>(null)
 
   const fetchWriters = async () => {
-    const { data } = await supabase
+    const { data } = await withAuthRetry(() => supabase
       .from('songwriters')
       .select('*, publisher:publishers(id, name)')
-      .order('name')
+      .order('name'))
     setWriters((data ?? []) as Songwriter[])
     setFiltered((data ?? []) as Songwriter[])
     setLoading(false)
+    // verified-by-writer checkmarks (current version only); failure just means no checkmarks
+    const ids = ((data ?? []) as Songwriter[]).map((w) => w.writer_id).filter(Boolean) as string[]
+    if (ids.length) {
+      const { data: affs } = await withAuthRetry(() => supabase
+        .from('writer_affiliations')
+        .select('writer_id, confirmed_at, effective_from, effective_to')
+        .in('writer_id', ids)
+        .is('effective_to', null))
+      const map: Record<string, boolean> = {}
+      ;(affs ?? []).forEach((a: any) => { map[a.writer_id] = !!a.confirmed_at })
+      setVerifiedMap(map)
+    }
   }
 
   const fetchPublishers = async () => {
-    const { data } = await supabase.from('publishers').select('*').order('name')
+    const { data } = await withAuthRetry(() => supabase.from('publishers').select('*').order('name'))
     setPublishers((data ?? []) as Publisher[])
+  }
+
+  // Search across all accounts (name or exact email/IPI). Only name, email, IPI and publishing info come back.
+  useEffect(() => {
+    const q = search.trim()
+    if (q.length < 3) { setHits([]); return }
+    let cancelled = false
+    const t = setTimeout(async () => {
+      try {
+        const res = await searchWriters(q)
+        if (!cancelled) setHits(res.filter((h) => !h.in_my_account))
+      } catch { if (!cancelled) setHits([]) }
+    }, 350)
+    return () => { cancelled = true; clearTimeout(t) }
+  }, [search])
+
+  // While adding a writer: warn if the name/email already exists so it's linked instead of duplicated
+  useEffect(() => {
+    if (!modalVisible) { setFormHits([]); return }
+    const q = (form.email.trim().includes('@') ? form.email.trim() : form.name.trim())
+    if (q.length < 3) { setFormHits([]); return }
+    let cancelled = false
+    const t = setTimeout(async () => {
+      try {
+        const res = await searchWriters(q)
+        if (!cancelled) setFormHits(res.slice(0, 5))
+      } catch { if (!cancelled) setFormHits([]) }
+    }, 400)
+    return () => { cancelled = true; clearTimeout(t) }
+  }, [form.name, form.email, modalVisible])
+
+  const useExisting = async (h: WriterSearchHit) => {
+    if (h.contact_id) { setModalVisible(false); router.push(`/(app)/writers/${h.contact_id}`); return }
+    setLinkingId(h.writer_id)
+    try {
+      const contactId = await addWriterToAccount(h.writer_id)
+      setModalVisible(false)
+      setForm(emptyForm)
+      await fetchWriters()
+      router.push(`/(app)/writers/${contactId}`)
+    } catch (e: any) {
+      setErrors({ name: e?.message ?? 'Could not add writer' })
+    }
+    setLinkingId(null)
   }
 
   useEffect(() => { fetchWriters(); fetchPublishers() }, [])
@@ -84,7 +170,7 @@ export default function WritersScreen() {
   const handleSave = async () => {
     if (!validate()) return
     setSaving(true)
-    const { error } = await supabase.from('songwriters').insert({
+    const { error } = await withAuthRetry(() => supabase.from('songwriters').insert({
       name: form.name.trim(),
       legal_name: form.legal_name.trim() || null,
       email: form.email.trim() || null,
@@ -95,7 +181,7 @@ export default function WritersScreen() {
       publisher_name: form.publisher_name.trim() || null,
       notes: form.notes.trim() || null,
       created_by: profile!.id,
-    })
+    }))
     setSaving(false)
     if (error) {
       setErrors({ name: error.message })
@@ -174,6 +260,12 @@ export default function WritersScreen() {
             )}
           </View>
         }
+        ListFooterComponent={hits.length > 0 ? (
+          <View style={{ gap: Spacing.sm, marginTop: Spacing.md }}>
+            <Text style={styles.sectionLabel}>Already on SongVault</Text>
+            {hits.map((h) => <HitCard key={h.writer_id} hit={h} busy={linkingId === h.writer_id} onUse={() => useExisting(h)} />)}
+          </View>
+        ) : null}
         renderItem={({ item }) => (
           <TouchableOpacity
             style={styles.writerCard}
@@ -185,7 +277,10 @@ export default function WritersScreen() {
               </Text>
             </View>
             <View style={styles.writerInfo}>
-              <Text style={styles.writerName}>{item.name}</Text>
+              <View style={styles.nameRow}>
+                <Text style={styles.writerName}>{item.name}</Text>
+                {item.writer_id && verifiedMap[item.writer_id] && <Ionicons name="checkmark-circle" size={16} color={Colors.success} />}
+              </View>
               <View style={styles.writerMeta}>
                 {item.pro && (
                   <View style={styles.metaBadge}>
@@ -222,6 +317,12 @@ export default function WritersScreen() {
 
             <Input label="Name *" value={form.name} onChangeText={(v) => setForm({ ...form, name: v })}
               placeholder="Stage or full name" autoCapitalize="words" error={errors.name} />
+            {formHits.length > 0 && (
+              <View style={{ gap: Spacing.sm, marginBottom: Spacing.md }}>
+                <Text style={styles.sectionLabel}>Already in SongVault? Use them instead of adding a duplicate</Text>
+                {formHits.map((h) => <HitCard key={h.writer_id} hit={h} busy={linkingId === h.writer_id} onUse={() => useExisting(h)} actionLabel={h.in_my_account ? 'Open' : 'Add to my writers'} />)}
+              </View>
+            )}
             <Input label="Legal Name (optional)" value={form.legal_name}
               onChangeText={(v) => setForm({ ...form, legal_name: v })}
               placeholder="If different from above" autoCapitalize="words" />
@@ -285,6 +386,12 @@ export default function WritersScreen() {
 }
 
 const styles = StyleSheet.create({
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
+  sectionLabel: { fontSize: Fonts.sizes.xs, fontWeight: '700', color: Colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5 },
+  hitCard: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, backgroundColor: Colors.surface, borderRadius: Radius.lg, padding: Spacing.md, borderWidth: 1, borderColor: `${Colors.primary}40` },
+  hitBtn: { paddingHorizontal: Spacing.md, paddingVertical: 8, borderRadius: Radius.md, backgroundColor: Colors.primary },
+  hitBtnText: { color: '#fff', fontWeight: '700', fontSize: Fonts.sizes.xs },
+  memberTag: { fontSize: Fonts.sizes.xs, color: Colors.primaryLight, fontWeight: '700' },
   container: { flex: 1, backgroundColor: Colors.background },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: Spacing.lg },
   title: { fontSize: Fonts.sizes.xxl, fontWeight: '800', color: Colors.textPrimary },
@@ -298,7 +405,7 @@ const styles = StyleSheet.create({
   writerAvatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: `${Colors.primary}20`, borderWidth: 1, borderColor: `${Colors.primary}40`, alignItems: 'center', justifyContent: 'center' },
   writerInitial: { fontSize: Fonts.sizes.lg, fontWeight: '800', color: Colors.primary },
   writerInfo: { flex: 1 },
-  writerName: { fontSize: Fonts.sizes.md, fontWeight: '700', color: Colors.textPrimary, marginBottom: 4 },
+  writerName: { fontSize: Fonts.sizes.md, fontWeight: '700', color: Colors.textPrimary },
   writerMeta: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' },
   metaBadge: { backgroundColor: `${Colors.primary}20`, paddingHorizontal: 6, paddingVertical: 2, borderRadius: Radius.sm },
   metaBadgeText: { fontSize: Fonts.sizes.xs, fontWeight: '700', color: Colors.primary },

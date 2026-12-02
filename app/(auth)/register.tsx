@@ -9,7 +9,7 @@ import {
   TouchableOpacity,
   Alert,
 } from 'react-native'
-import { router } from 'expo-router'
+import { router, useLocalSearchParams } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { supabase } from '../../src/lib/supabase'
@@ -40,11 +40,13 @@ const ROLES: { value: UserRole; label: string; description: string; icon: string
 ]
 
 export default function RegisterScreen() {
-  const [fullName, setFullName] = useState('')
-  const [email, setEmail] = useState('')
+  // From a writer-info link: prefill with the email the writer already confirmed (so the account can claim their record)
+  const params = useLocalSearchParams<{ email?: string; name?: string; role?: string }>()
+  const [fullName, setFullName] = useState(params.name ?? '')
+  const [email, setEmail] = useState(params.email ?? '')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
-  const [role, setRole] = useState<UserRole>('artist')
+  const [role, setRole] = useState<UserRole>(params.role === 'writer' ? 'writer' : 'artist')
   const [loading, setLoading] = useState(false)
   const [success, setSuccess] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})

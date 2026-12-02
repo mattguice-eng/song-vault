@@ -97,6 +97,7 @@ export default function RootLayout() {
         <Stack.Screen name="calendar-callback" />
         <Stack.Screen name="listen/[slug]" />
         <Stack.Screen name="room/[token]" />
+        <Stack.Screen name="writer/[token]" />
       </Stack>
     </GestureHandlerRootView>
   )
