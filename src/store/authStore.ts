@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { Session, User } from '@supabase/supabase-js'
 import { Profile, Artist, Songwriter } from '../types/database'
 import { supabase } from '../lib/supabase'
+import { claimWriterRecords } from '../lib/writers'
 
 interface AuthState {
   session: Session | null
@@ -54,6 +55,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (!error && data) {
         const profile = data as Profile
         set({ profile })
+        // If this account's confirmed email matches a writer record the writer verified via a "Request info" link, claim it
+        claimWriterRecords()
 
         // If writer, also fetch their linked songwriter entry
         if (profile.role === 'writer') {

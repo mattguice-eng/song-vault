@@ -3,12 +3,19 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator
 import { router, useLocalSearchParams } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { supabase } from '../../../src/lib/supabase'
+import { supabase, withAuthRetry } from '../../../src/lib/supabase'
 import { useAuthStore } from '../../../src/store/authStore'
 import { Input } from '../../../src/components/Input'
 import { Button } from '../../../src/components/Button'
 import { Publisher } from '../../../src/types/database'
-import { Colors, Spacing, Fonts, Radius, PRO_OPTIONS } from '../../../src/utils/constants'
+import { Colors, Spacing, Fonts, Radius } from '../../../src/utils/constants'
+import { VerifiedBadge } from '../../../src/components/VerifiedBadge'
+import { RequestInfoModal } from '../../../src/components/writers/RequestInfoModal'
+import { AffiliationModal } from '../../../src/components/writers/AffiliationModal'
+import {
+  WriterProfile, PendingCreditUpdate, Affiliation, fetchWriterProfile, fetchPendingCreditUpdates,
+  applyCreditUpdates, dismissCreditUpdates, revokeInfoRequest,
+} from '../../../src/lib/writers'
 
 interface Songwriter {
   id: string; name: string; legal_name: string | null; email: string | null
@@ -29,6 +36,12 @@ export default function WriterDetailScreen() {
   const [form, setForm] = useState<any>({})
   const [successMsg, setSuccessMsg] = useState('')
   const [songCount, setSongCount] = useState(0)
+  const [wp, setWp] = useState<WriterProfile | null>(null)
+  const [pending, setPending] = useState<PendingCreditUpdate[]>([])
+  const [requestVisible, setRequestVisible] = useState(false)
+  const [affMode, setAffMode] = useState<'forward' | 'correct' | null>(null)
+  const [showHistory, setShowHistory] = useState(false)
+  const [busyUpdates, setBusyUpdates] = useState(false)
 
   // Manager: link account
   const isManager = profile?.role === 'manager'
@@ -39,9 +52,9 @@ export default function WriterDetailScreen() {
 
   const fetchWriter = useCallback(async () => {
     const [writerRes, pubRes, countRes] = await Promise.all([
-      supabase.from('songwriters').select('*, publisher:publishers(id, name)').eq('id', id).single(),
-      supabase.from('publishers').select('*').order('name'),
-      supabase.from('cowriters').select('id', { count: 'exact' }).eq('songwriter_id', id),
+      withAuthRetry(() => supabase.from('songwriters').select('*, publisher:publishers(id, name)').eq('id', id).single()),
+      withAuthRetry(() => supabase.from('publishers').select('*').order('name')),
+      withAuthRetry(() => supabase.from('cowriters').select('id', { count: 'exact' }).eq('songwriter_id', id)),
     ])
     if (writerRes.data) {
       setWriter(writerRes.data as Songwriter)
@@ -49,6 +62,10 @@ export default function WriterDetailScreen() {
     }
     if (pubRes.data) setPublishers(pubRes.data as Publisher[])
     setSongCount(countRes.count ?? 0)
+    try {
+      const [prof, upd] = await Promise.all([fetchWriterProfile(id as string), fetchPendingCreditUpdates(id as string)])
+      setWp(prof); setPending(upd)
+    } catch { /* publishing section just stays hidden */ }
     setLoading(false)
   }, [id])
 
@@ -63,6 +80,11 @@ export default function WriterDetailScreen() {
     setShowLinkForm(false)
     setLinkEmail('')
     setLinkError('')
+    setWp(null)
+    setPending([])
+    setRequestVisible(false)
+    setAffMode(null)
+    setShowHistory(false)
   }, [id])
 
   useEffect(() => { fetchWriter() }, [fetchWriter])
@@ -116,17 +138,13 @@ export default function WriterDetailScreen() {
 
   const handleSave = async () => {
     setSaving(true)
-    const { error } = await supabase.from('songwriters').update({
+    const { error } = await withAuthRetry(() => supabase.from('songwriters').update({
       name: form.name.trim(),
       legal_name: form.legal_name?.trim() || null,
       email: form.email?.trim() || null,
       phone: form.phone?.trim() || null,
-      ipi_number: form.ipi_number?.trim() || null,
-      pro: form.pro || null,
-      publisher_id: form.publisher_id || null,
-      publisher_name: form.publisher_name?.trim() || null,
       notes: form.notes?.trim() || null,
-    }).eq('id', id)
+    }).eq('id', id))
     setSaving(false)
     if (!error) {
       setEditing(false)
@@ -164,9 +182,9 @@ export default function WriterDetailScreen() {
               <Text style={styles.statNumber}>{songCount}</Text>
               <Text style={styles.statLabel}>Songs in system</Text>
             </View>
-            {writer.pro && (
+            {(wp?.current?.pro ?? writer.pro) && (
               <View style={styles.statCard}>
-                <Text style={styles.statNumber}>{writer.pro}</Text>
+                <Text style={styles.statNumber}>{wp?.current?.pro ?? writer.pro}</Text>
                 <Text style={styles.statLabel}>PRO</Text>
               </View>
             )}
@@ -239,35 +257,120 @@ export default function WriterDetailScreen() {
           </View>
         )}
 
+
+        {/* Publishing info: effective-dated, verified by the writer */}
+        {wp && (
+          <View style={styles.pubCard}>
+            <View style={styles.pubHeader}>
+              <Text style={styles.pubTitle}>Publishing info</Text>
+              <VerifiedBadge verified={!!wp.current?.verified} hasInfo={!!wp.current} />
+            </View>
+            {wp.current ? (
+              <View style={{ gap: 6 }}>
+                {wp.current.pro && <Text style={styles.pubLine}>PRO: <Text style={styles.pubVal}>{wp.current.pro}</Text></Text>}
+                {(wp.current.ipi_number ?? wp.ipis[0]?.value) && <Text style={styles.pubLine}>IPI: <Text style={styles.pubVal}>{wp.current.ipi_number ?? wp.ipis[0]?.value}</Text></Text>}
+                {wp.current.publishers.map((p, i) => (
+                  <Text key={i} style={styles.pubLine}>Publisher: <Text style={styles.pubVal}>{p.name}{p.share_pct != null ? ` (${p.share_pct}%)` : ''}</Text></Text>
+                ))}
+                {wp.current.admin_name && <Text style={styles.pubLine}>Admin: <Text style={styles.pubVal}>{wp.current.admin_name}</Text></Text>}
+                <Text style={styles.pubHint}>
+                  {wp.current.effective_from.startsWith('1900') ? 'Applies to all songs until changed' : `In effect since ${wp.current.effective_from}`}
+                  {wp.current.verified && wp.current.confirmed_at ? ` · confirmed ${wp.current.confirmed_at.slice(0, 10)}` : ' · not yet confirmed by the writer'}
+                </Text>
+              </View>
+            ) : (
+              <Text style={styles.pubHint}>No publishing info yet. Ask the writer to confirm theirs, or add it yourself.</Text>
+            )}
+
+            <View style={styles.pubButtons}>
+              <TouchableOpacity style={styles.primaryBtn} onPress={() => setRequestVisible(true)}>
+                <Ionicons name="paper-plane-outline" size={16} color="#fff" />
+                <Text style={styles.primaryBtnText}>Request info</Text>
+              </TouchableOpacity>
+              {wp.can_edit && !wp.current?.verified && (
+                <>
+                  <TouchableOpacity style={styles.outlineBtn} onPress={() => setAffMode('forward')}>
+                    <Text style={styles.outlineBtnText}>Change from a date</Text>
+                  </TouchableOpacity>
+                  {wp.current && (
+                    <TouchableOpacity style={styles.outlineBtn} onPress={() => setAffMode('correct')}>
+                      <Text style={styles.outlineBtnText}>Fix a mistake</Text>
+                    </TouchableOpacity>
+                  )}
+                </>
+              )}
+            </View>
+            {wp.current?.verified && <Text style={styles.pubHint}>Confirmed by the writer. To change it, send a new Request info.</Text>}
+
+            {wp.latest_request && (
+              <View style={styles.requestRow}>
+                <Ionicons name={wp.latest_request.status === 'completed' ? 'checkmark-circle' : 'time-outline'} size={16}
+                  color={wp.latest_request.status === 'completed' ? Colors.success : Colors.textMuted} />
+                <Text style={styles.requestText}>
+                  {wp.latest_request.status === 'completed' ? `Writer confirmed on ${(wp.latest_request.completed_at ?? '').slice(0, 10)}`
+                    : wp.latest_request.status === 'pending' ? `Link sent ${wp.latest_request.created_at.slice(0, 10)}, waiting for the writer`
+                    : wp.latest_request.status === 'expired' ? 'Last link expired. Send a new one.' : 'Last link was cancelled.'}
+                </Text>
+                {wp.latest_request.status === 'pending' && (
+                  <TouchableOpacity onPress={async () => { await revokeInfoRequest(wp.latest_request!.id); fetchWriter() }}>
+                    <Text style={styles.unlinkBtnText}>Cancel</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
+
+            {wp.history.length > 1 && (
+              <TouchableOpacity onPress={() => setShowHistory(!showHistory)} style={{ marginTop: Spacing.sm }}>
+                <Text style={styles.linkAccountText}>{showHistory ? 'Hide history' : `History (${wp.history.length} versions)`}</Text>
+              </TouchableOpacity>
+            )}
+            {showHistory && wp.history.map((h: Affiliation) => (
+              <View key={h.id} style={styles.historyRow}>
+                <Text style={styles.pubLine}>
+                  {h.effective_from.startsWith('1900') ? 'Start' : h.effective_from} → {h.effective_to ?? 'now'}
+                </Text>
+                <Text style={styles.pubVal}>{[h.pro, h.publishers[0]?.name].filter(Boolean).join(' · ') || 'No info'}</Text>
+                <VerifiedBadge verified={h.verified} compact />
+              </View>
+            ))}
+          </View>
+        )}
+
+        {pending.length > 0 && (
+          <View style={styles.pendingCard}>
+            <Text style={styles.pubTitle}>{pending.length} song{pending.length === 1 ? '' : 's'} use info that was just corrected</Text>
+            <Text style={styles.pubHint}>Songs keep their own copy until you approve. Update them to match?</Text>
+            {pending.map((u) => (
+              <View key={u.update_id} style={styles.historyRow}>
+                <Text style={styles.pubVal} numberOfLines={1}>{u.title}</Text>
+                <Text style={styles.pubHint}>
+                  {[u.current.pro, u.current.publisher].filter(Boolean).join(' · ') || 'blank'} → {[u.proposed.pro, u.proposed.publisher].filter(Boolean).join(' · ') || 'blank'}
+                </Text>
+              </View>
+            ))}
+            <View style={styles.pubButtons}>
+              <TouchableOpacity style={styles.primaryBtn} disabled={busyUpdates} onPress={async () => {
+                setBusyUpdates(true)
+                try { await applyCreditUpdates(pending.map((u) => u.update_id)); setSuccessMsg('Songs updated.'); setTimeout(() => setSuccessMsg(''), 2500) } catch {}
+                setBusyUpdates(false); fetchWriter()
+              }}>
+                <Text style={styles.primaryBtnText}>{busyUpdates ? 'Updating...' : 'Update these songs'}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.outlineBtn} disabled={busyUpdates} onPress={async () => {
+                setBusyUpdates(true)
+                try { await dismissCreditUpdates(pending.map((u) => u.update_id)) } catch {}
+                setBusyUpdates(false); fetchWriter()
+              }}>
+                <Text style={styles.outlineBtnText}>Keep as is</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
         {editing ? (
           <View style={styles.editForm}>
             <Input label="Name *" value={form.name} onChangeText={(v) => setForm({ ...form, name: v })} autoCapitalize="words" />
             <Input label="Legal Name" value={form.legal_name ?? ''} onChangeText={(v) => setForm({ ...form, legal_name: v })} autoCapitalize="words" />
-            <Input label="IPI Number" value={form.ipi_number ?? ''} onChangeText={(v) => setForm({ ...form, ipi_number: v })} keyboardType="numeric" />
-
-            <Text style={styles.fieldLabel}>PRO</Text>
-            <View style={styles.proSelector}>
-              {PRO_OPTIONS.map((pro) => (
-                <TouchableOpacity key={pro} style={[styles.proChip, form.pro === pro && styles.proChipActive]}
-                  onPress={() => setForm({ ...form, pro: form.pro === pro ? '' : pro })}>
-                  <Text style={[styles.proChipText, form.pro === pro && styles.proChipTextActive]}>{pro}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            <Text style={styles.fieldLabel}>Publisher</Text>
-            <View style={styles.publisherPicker}>
-              {publishers.map((pub) => (
-                <TouchableOpacity key={pub.id} style={[styles.publisherChip, form.publisher_id === pub.id && styles.publisherChipActive]}
-                  onPress={() => setForm({ ...form, publisher_id: form.publisher_id === pub.id ? '' : pub.id, publisher_name: '' })}>
-                  <Text style={[styles.publisherChipText, form.publisher_id === pub.id && styles.publisherChipTextActive]}>{pub.name}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-            {!form.publisher_id && (
-              <Input label="Publisher Name (if not listed)" value={form.publisher_name ?? ''} onChangeText={(v) => setForm({ ...form, publisher_name: v })} autoCapitalize="words" />
-            )}
-
             <Input label="Email" value={form.email ?? ''} onChangeText={(v) => setForm({ ...form, email: v })} keyboardType="email-address" />
             <Input label="Phone" value={form.phone ?? ''} onChangeText={(v) => setForm({ ...form, phone: v })} keyboardType="phone-pad" />
             <Input label="Notes" value={form.notes ?? ''} onChangeText={(v) => setForm({ ...form, notes: v })} multiline numberOfLines={3} />
@@ -277,9 +380,6 @@ export default function WriterDetailScreen() {
         ) : (
           <View style={styles.infoGrid}>
             {[
-              { label: 'IPI Number', value: writer.ipi_number, icon: 'key-outline' },
-              { label: 'PRO', value: writer.pro, icon: 'shield-outline' },
-              { label: 'Publisher', value: writer.publisher?.name ?? writer.publisher_name, icon: 'business-outline' },
               { label: 'Email', value: writer.email, icon: 'mail-outline' },
               { label: 'Phone', value: writer.phone, icon: 'call-outline' },
               { label: 'Notes', value: writer.notes, icon: 'document-text-outline' },
@@ -295,11 +395,43 @@ export default function WriterDetailScreen() {
           </View>
         )}
       </ScrollView>
+
+      <RequestInfoModal
+        visible={requestVisible}
+        contact={{ id: writer.id, name: writer.name, email: writer.email, phone: writer.phone }}
+        onClose={() => setRequestVisible(false)}
+        onSent={(m) => { setSuccessMsg(m); setTimeout(() => setSuccessMsg(''), 4000); fetchWriter() }}
+      />
+      {wp && affMode && (
+        <AffiliationModal
+          visible
+          mode={affMode}
+          writerId={wp.writer.id}
+          base={wp.current}
+          onClose={() => setAffMode(null)}
+          onSaved={(m) => { setSuccessMsg(m); setTimeout(() => setSuccessMsg(''), 4000); fetchWriter() }}
+        />
+      )}
     </SafeAreaView>
   )
 }
 
 const styles = StyleSheet.create({
+  pubCard: { backgroundColor: Colors.surface, borderRadius: Radius.lg, padding: Spacing.md, marginBottom: Spacing.md, borderWidth: 1, borderColor: Colors.border, gap: Spacing.sm },
+  pendingCard: { backgroundColor: `${Colors.warning}10`, borderRadius: Radius.lg, padding: Spacing.md, marginBottom: Spacing.md, borderWidth: 1, borderColor: `${Colors.warning}40`, gap: Spacing.sm },
+  pubHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.sm, flexWrap: 'wrap' },
+  pubTitle: { fontSize: Fonts.sizes.md, fontWeight: '700', color: Colors.textPrimary },
+  pubLine: { fontSize: Fonts.sizes.sm, color: Colors.textMuted },
+  pubVal: { fontSize: Fonts.sizes.sm, color: Colors.textPrimary, fontWeight: '600' },
+  pubHint: { fontSize: Fonts.sizes.xs, color: Colors.textMuted, lineHeight: 16 },
+  pubButtons: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginTop: Spacing.xs },
+  primaryBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: Colors.primary, paddingHorizontal: Spacing.md, paddingVertical: 10, borderRadius: Radius.md },
+  primaryBtnText: { color: '#fff', fontWeight: '700', fontSize: Fonts.sizes.sm },
+  outlineBtn: { paddingHorizontal: Spacing.md, paddingVertical: 10, borderRadius: Radius.md, borderWidth: 1, borderColor: Colors.primary },
+  outlineBtnText: { color: Colors.primary, fontWeight: '700', fontSize: Fonts.sizes.sm },
+  requestRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  requestText: { flex: 1, fontSize: Fonts.sizes.xs, color: Colors.textSecondary },
+  historyRow: { borderTopWidth: 1, borderTopColor: Colors.border, paddingTop: Spacing.xs, gap: 2 },
   container: { flex: 1, backgroundColor: Colors.background },
   scroll: { padding: Spacing.lg, paddingBottom: Spacing.xxl },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: Spacing.lg },
