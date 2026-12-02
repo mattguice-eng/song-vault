@@ -445,10 +445,11 @@ Deno.serve(async (req) => {
       return json({ ok: true, tapes: await tapesFor(room.id) })
     }
     if (action === 'tape_delete') {
-      const { data: tape } = await admin.from('room_tapes').select('id, member_id').eq('id', body.tape_id).eq('room_id', room.id).is('deleted_at', null).maybeSingle()
+      const { data: tape } = await admin.from('room_tapes').select('id, member_id, storage_path').eq('id', body.tape_id).eq('room_id', room.id).is('deleted_at', null).maybeSingle()
       if (!tape) throw new HttpError(404, 'Tape not found')
       if (tape.member_id !== member.id && member.role === 'guest') throw new HttpError(403, 'Only the uploader or a SongVault member can remove this')
       await admin.from('room_tapes').update({ deleted_at: now }).eq('id', tape.id)
+      await admin.storage.from(BUCKET).remove([tape.storage_path]) // also free the file itself
       return json({ ok: true, tapes: await tapesFor(room.id) })
     }
 
