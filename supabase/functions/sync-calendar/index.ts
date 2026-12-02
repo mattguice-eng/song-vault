@@ -96,6 +96,25 @@ async function refreshAccessToken(refreshToken: string): Promise<string> {
 
 // ─── Calendar helpers ──────────────────────────────────────────────────────
 
+/** YYYY-MM-DD. Clients send their local "today"; fall back to the UTC date. */
+function resolveToday(clientToday: unknown): string {
+  if (typeof clientToday === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(clientToday)) return clientToday
+  return new Date().toISOString().split('T')[0]
+}
+
+/** The event's own calendar date. Google returns dateTime with the calendar's offset
+ *  (e.g. 2026-12-02T19:00:00-06:00), so the first 10 chars are the local date. Converting
+ *  to UTC first moved evening writes to the next day. */
+function eventLocalDate(event: { start?: { dateTime?: string; date?: string } }): string | null {
+  const raw = event.start?.dateTime ?? event.start?.date
+  return raw && /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.slice(0, 10) : null
+}
+
+// Statuses a sync may (re)write. Anything else (logged, archived, cancelled, past, upcoming
+// that the user already acted on) is left alone so a re-sync never resurfaces or resets it.
+const SYNC_OVERWRITABLE = new Set(['dismissed'])
+
+
 interface CalendarEvent {
   id: string
   summary?: string
@@ -251,6 +270,7 @@ Deno.serve(async (req) => {
     // ═══════════════════════════════════════════════════════════════════════
     if (action === 'preview') {
       const { artist_id, is_initial } = body
+      const todayStr = resolveToday(body.today)
 
       console.log('[sync-calendar] preview for artist:', artist_id, 'initial:', !!is_initial)
 
@@ -275,23 +295,30 @@ Deno.serve(async (req) => {
       // Subsequent syncs: from today, only events changed since last sync
       const isFirstSync = !artist.calendar_last_synced_at || is_initial
       const syncFrom = isFirstSync
-        ? (artist.calendar_sync_from || new Date().toISOString().split('T')[0])
-        : new Date().toISOString().split('T')[0]
+        ? (artist.calendar_sync_from || todayStr)
+        : todayStr
       const updatedSince = isFirstSync ? undefined : artist.calendar_last_synced_at
 
       const events = await fetchCalendarEvents(accessToken, calendarId, syncFrom, updatedSince)
 
       console.log('[sync-calendar] preview fetched', events.length, 'events, first sync:', isFirstSync)
 
-      const today = new Date()
-      today.setHours(0, 0, 0, 0)
-
       const artistNames = [
         artist.stage_name?.toLowerCase(),
         artist.real_name?.toLowerCase(),
       ].filter(Boolean) as string[]
 
-      // Get existing sessions — imported ones are hidden, dismissed ones show unchecked
+      // Roll statuses over by date: an upcoming write whose day has passed needs logging.
+      const { error: rollErr } = await supabaseAdmin
+        .from('write_sessions')
+        .update({ status: 'past' })
+        .eq('artist_id', artist_id)
+        .eq('status', 'upcoming')
+        .lt('event_date', todayStr)
+      if (rollErr) console.error('[sync-calendar] rollover error:', rollErr)
+
+      // Get existing sessions — imported ones (any status but dismissed, incl. archived,
+      // logged, cancelled) are hidden; dismissed ones show unchecked
       const { data: existingSessions } = await supabaseAdmin
         .from('write_sessions')
         .select('id, calendar_event_id, status, raw_title, event_date, parsed_cowriters')
@@ -325,16 +352,9 @@ Deno.serve(async (req) => {
         if (!event.summary) continue
         if (importedIds.has(event.id)) continue // already imported — hide
 
-        const startDate = event.start?.dateTime
-          ? new Date(event.start.dateTime)
-          : event.start?.date
-            ? new Date(event.start.date + 'T12:00:00')
-            : null
-
-        if (!startDate) continue
-
-        const eventDate = startDate.toISOString().split('T')[0]
-        const isPast = startDate < today
+        const eventDate = eventLocalDate(event)
+        if (!eventDate) continue
+        const isPast = eventDate < todayStr
         const wasDismissed = dismissedIds.has(event.id)
 
         const allWriters = parseCowriters(event.summary)
@@ -399,6 +419,7 @@ Deno.serve(async (req) => {
     // ═══════════════════════════════════════════════════════════════════════
     if (action === 'import') {
       const { artist_id, selected_events, dismissed_events, delete_session_ids } = body
+      const todayStr = resolveToday(body.today)
 
       const selectedList = selected_events ?? []
       const dismissedList = dismissed_events ?? []
@@ -413,26 +434,42 @@ Deno.serve(async (req) => {
         )
       }
 
-      // Delete cancelled sessions
+      // Cancelled in Google: keep the row (marked cancelled) instead of deleting it, so it
+      // stays hidden on the next sync. Writes already linked to a song are left alone.
       if (deleteIds.length > 0) {
         const { error: delErr } = await supabaseAdmin
           .from('write_sessions')
-          .delete()
+          .update({ status: 'cancelled' })
           .in('id', deleteIds)
           .eq('artist_id', artist_id)
-        if (delErr) console.error('[sync-calendar] delete error:', delErr)
-        else console.log('[sync-calendar] deleted', deleteIds.length, 'cancelled sessions')
+          .is('song_id', null)
+        if (delErr) console.error('[sync-calendar] cancel error:', delErr)
+        else console.log('[sync-calendar] marked', deleteIds.length, 'sessions cancelled')
       }
 
-      const today = new Date()
-      today.setHours(0, 0, 0, 0)
+      // Existing rows for these events: only new events or previously dismissed ones may be
+      // written; anything the user already acted on (archived, logged, ...) is never reset.
+      const incomingIds = [...selectedList, ...dismissedList]
+        .map((e: any) => e.calendar_event_id).filter(Boolean)
+      const existingStatus = new Map<string, string>()
+      if (incomingIds.length > 0) {
+        const { data: existingRows } = await supabaseAdmin
+          .from('write_sessions')
+          .select('calendar_event_id, status')
+          .eq('artist_id', artist_id)
+          .in('calendar_event_id', incomingIds)
+        for (const r of existingRows ?? []) existingStatus.set(r.calendar_event_id, r.status)
+      }
+      const mayWrite = (eventId: string) =>
+        !existingStatus.has(eventId) || SYNC_OVERWRITABLE.has(existingStatus.get(eventId)!)
 
       let imported = 0
+      let skipped = 0
 
       // Save selected events as upcoming/past
       for (const event of selectedList) {
-        const startDate = event.event_date ? new Date(event.event_date + 'T12:00:00') : null
-        const isPast = startDate ? startDate < today : false
+        if (!mayWrite(event.calendar_event_id)) { skipped++; continue }
+        const isPast = event.event_date ? event.event_date < todayStr : false
 
         const { error: upsertErr } = await supabaseAdmin
           .from('write_sessions')
@@ -462,6 +499,7 @@ Deno.serve(async (req) => {
 
       // Save dismissed events so they show unchecked on future syncs
       for (const event of dismissedList) {
+        if (!mayWrite(event.calendar_event_id)) continue
         await supabaseAdmin
           .from('write_sessions')
           .upsert(
@@ -488,10 +526,10 @@ Deno.serve(async (req) => {
         .update({ calendar_last_synced_at: new Date().toISOString() })
         .eq('id', artist_id)
 
-      console.log('[sync-calendar] imported:', imported, 'deleted:', deleteIds.length)
+      console.log('[sync-calendar] imported:', imported, 'skipped:', skipped, 'cancelled:', deleteIds.length)
 
       return new Response(
-        JSON.stringify({ success: true, imported, deleted: deleteIds.length }),
+        JSON.stringify({ success: true, imported, skipped, deleted: deleteIds.length }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       )
     }
