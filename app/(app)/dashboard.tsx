@@ -23,6 +23,9 @@ import { SongWithDetails, Artist, PublishingDeal, Publisher, WriteSession } from
 import { Colors, Spacing, Fonts, Radius } from '../../src/utils/constants'
 import { formatEventDate, formatEventTime } from '../../src/lib/google-calendar'
 import { ARTIST_COLUMNS } from '../../src/lib/artistColumns'
+import { todayLocal } from '../../src/utils/date'
+import { writeBucket, linkWriteToSong, archiveWrite, checkInWrite, rollWriteStatuses, canManageWrites } from '../../src/lib/writes'
+import { WriteCard } from '../../src/components/writes/WriteCard'
 
 interface Stats {
   totalCatalog: number       // all songs for this artist ever
@@ -82,6 +85,9 @@ export default function DashboardScreen() {
   const [linkModalVisible, setLinkModalVisible] = useState(false)
   const [linkingWriteSession, setLinkingWriteSession] = useState<WriteSession | null>(null)
   const [linkSearch, setLinkSearch] = useState('')
+  // Errors from write actions/sync are shown in the writes section (they used to be swallowed)
+  const [writeError, setWriteError] = useState<string | null>(null)
+  const [busyWriteId, setBusyWriteId] = useState<string | null>(null)
 
   const isManager = profile?.role === 'manager'
   const isWriter = profile?.role === 'writer'
@@ -214,6 +220,7 @@ export default function DashboardScreen() {
         return
       }
 
+      if (canManageWrites(profile?.role)) await rollWriteStatuses(artistId)
       const [songsRes, dealsRes, writeSessionsRes] = await Promise.all([
         supabase
           .from('songs')
@@ -430,14 +437,29 @@ export default function DashboardScreen() {
   }
 
   // ─── Write Sessions ──────────────────────────────────────────────────────
-  // Upcoming: soonest first (ascending by date)
+  // Buckets are derived from the date, so a write whose day has passed never shows as upcoming.
+  const todayStr = todayLocal()
+  const canManageW = canManageWrites(profile?.role)
+  // Today + upcoming: soonest first
   const upcomingWrites = writeSessions
-    .filter((w) => w.status === 'upcoming')
-    .sort((a, b) => a.event_date.localeCompare(b.event_date))
-  // Unlogged/past: most recent first (descending — closest to today at top)
+    .filter((w) => { const b = writeBucket(w, todayStr); return b === 'today' || b === 'upcoming' })
+    .sort((a, b) => a.event_date.localeCompare(b.event_date) || (a.start_time ?? '').localeCompare(b.start_time ?? ''))
+  // Needs logging: most recent first (closest to today at top)
   const pastWrites = writeSessions
-    .filter((w) => w.status === 'past')
+    .filter((w) => writeBucket(w, todayStr) === 'needs_logging')
     .sort((a, b) => b.event_date.localeCompare(a.event_date))
+
+  const runWriteAction = async (id: string, fn: () => Promise<WriteSession>) => {
+    setBusyWriteId(id); setWriteError(null)
+    try {
+      const row = await fn()
+      setWriteSessions((prev) => prev.map((w) => (w.id === row.id ? row : w)))
+    } catch (e: any) {
+      setWriteError(e.message)
+    } finally {
+      setBusyWriteId(null)
+    }
+  }
 
   const handleDashboardSync = async () => {
     const artistId = activeArtist?.id ?? artistRecord?.id
@@ -445,7 +467,7 @@ export default function DashboardScreen() {
     setSyncingFromDashboard(true)
     try {
       const { data, error: fnError } = await supabase.functions.invoke('sync-calendar', {
-        body: { action: 'preview', artist_id: artistId },
+        body: { action: 'preview', artist_id: artistId, today: todayLocal() },
       })
       if (fnError) throw new Error(fnError.message)
       const events: PreviewEvent[] = data?.events ?? []
@@ -464,6 +486,7 @@ export default function DashboardScreen() {
       setReviewModalVisible(true)
     } catch (err: any) {
       console.error('[dashboard-sync] error:', err)
+      setWriteError(`Calendar sync failed: ${err.message ?? 'unknown error'}`)
     } finally {
       setSyncingFromDashboard(false)
     }
@@ -489,6 +512,7 @@ export default function DashboardScreen() {
         body: {
           action: 'import',
           artist_id: artistId,
+          today: todayLocal(),
           selected_events: selectedEvents,
           dismissed_events: dismissedEvents,
           delete_session_ids: cancelledSessions.map(s => s.id),
@@ -499,6 +523,7 @@ export default function DashboardScreen() {
       await fetchData()
     } catch (err: any) {
       console.error('[dashboard-import] error:', err)
+      setWriteError(`Import failed: ${err.message ?? 'unknown error'}`)
     } finally {
       setImportingEvents(false)
     }
@@ -512,14 +537,17 @@ export default function DashboardScreen() {
 
   const handleLinkToSong = async (songId: string) => {
     if (!linkingWriteSession) return
-    await supabase
-      .from('write_sessions')
-      .update({ song_id: songId, status: 'logged' })
-      .eq('id', linkingWriteSession.id)
-    setLinkModalVisible(false)
-    setLinkingWriteSession(null)
-    // Remove from local state immediately
-    setWriteSessions(prev => prev.filter(w => w.id !== linkingWriteSession.id))
+    const ws = linkingWriteSession
+    setWriteError(null)
+    try {
+      await linkWriteToSong(ws.id, songId)
+      setWriteSessions(prev => prev.filter(w => w.id !== ws.id))
+    } catch (e: any) {
+      setWriteError(e.message)
+    } finally {
+      setLinkModalVisible(false)
+      setLinkingWriteSession(null)
+    }
   }
 
   const filteredLinkSongs = songs.filter(s => {
@@ -529,84 +557,86 @@ export default function DashboardScreen() {
       s.cowriters?.some((c: any) => c.name?.toLowerCase().includes(q))
   })
 
+  // Archive instead of delete: the row stays, so the next calendar sync won't offer it again.
   const handleDismissWrite = async (writeId: string) => {
     const prev = writeSessions
-    // Remove from local state immediately (optimistic)
-    setWriteSessions(ws => ws.filter(w => w.id !== writeId))
-    // Delete from database
-    const { error } = await supabase.from('write_sessions').delete().eq('id', writeId)
-    if (error) {
-      // Revert on failure
+    setWriteError(null)
+    setWriteSessions(ws => ws.filter(w => w.id !== writeId)) // optimistic
+    try {
+      await archiveWrite(writeId)
+    } catch (e: any) {
       setWriteSessions(prev)
+      setWriteError(e.message)
     }
   }
 
+  // Log song: the write -> song flow (attendees matched to writers, splits, links the write)
   const handleLogFromWrite = (ws: WriteSession) => {
-    // Navigate to new song form with pre-fill params
-    router.push({
-      pathname: '/(app)/songs/new',
-      params: {
-        from_write_session: ws.id,
-        prefill_date: ws.event_date,
-        prefill_cowriters: JSON.stringify(ws.parsed_cowriters),
-        prefill_location: ws.location ?? '',
-      },
-    })
+    router.push({ pathname: '/(app)/writes/[id]', params: { id: ws.id, convert: '1' } })
   }
+
+  const renderWriteSyncBtn = () => calendarConnected ? (
+    <TouchableOpacity
+      style={styles.dashboardSyncBtn}
+      onPress={handleDashboardSync}
+      disabled={syncingFromDashboard}
+    >
+      {syncingFromDashboard ? (
+        <ActivityIndicator size="small" color={Colors.primary} />
+      ) : (
+        <>
+          <Ionicons name="sync-outline" size={12} color={Colors.primary} />
+          <Text style={styles.dashboardSyncText}>Sync</Text>
+        </>
+      )}
+    </TouchableOpacity>
+  ) : null
+
+  const renderWriteCard = (ws: WriteSession) => (
+    <WriteCard
+      key={ws.id}
+      write={ws}
+      bucket={writeBucket(ws, todayStr) ?? 'upcoming'}
+      busy={busyWriteId === ws.id}
+      canManage={canManageW}
+      compact={isCompact}
+      onOpen={() => router.push(`/(app)/writes/${ws.id}`)}
+      onCheckIn={() => runWriteAction(ws.id, () => checkInWrite(ws.id))}
+      onLog={() => handleLogFromWrite(ws)}
+      onLink={() => handleLinkWrite(ws)}
+      onArchive={() => handleDismissWrite(ws.id)}
+    />
+  )
 
   const renderWriteSessions = () => (
     <>
-      {/* Upcoming Writes */}
+      {writeError && (
+        <View style={styles.writeErrorBox}>
+          <Ionicons name="alert-circle" size={16} color={Colors.error} />
+          <Text style={styles.writeErrorText}>{writeError}</Text>
+          <TouchableOpacity onPress={() => setWriteError(null)}>
+            <Ionicons name="close" size={16} color={Colors.textMuted} />
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* Today + Upcoming Writes */}
       {upcomingWrites.length > 0 && (
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Upcoming Writes</Text>
-            {calendarConnected && (
-              <TouchableOpacity
-                style={styles.dashboardSyncBtn}
-                onPress={handleDashboardSync}
-                disabled={syncingFromDashboard}
-              >
-                {syncingFromDashboard ? (
-                  <ActivityIndicator size="small" color={Colors.primary} />
-                ) : (
-                  <>
-                    <Ionicons name="sync-outline" size={12} color={Colors.primary} />
-                    <Text style={styles.dashboardSyncText}>Sync</Text>
-                  </>
-                )}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
+              <TouchableOpacity onPress={() => router.push('/(app)/writes')}>
+                <Text style={styles.seeAll}>All writes</Text>
               </TouchableOpacity>
-            )}
-          </View>
-          {upcomingWrites.slice(0, 5).map((ws) => (
-            <View key={ws.id} style={styles.writeCard}>
-              <View style={styles.writeCardDate}>
-                <Ionicons name="calendar-outline" size={14} color={Colors.primary} />
-                <Text style={styles.writeCardDateText}>{formatEventDate(ws.event_date)}</Text>
-                {ws.start_time && (
-                  <Text style={styles.writeCardTime}>
-                    {formatEventTime(ws.start_time)}
-                    {ws.end_time ? ` – ${formatEventTime(ws.end_time)}` : ''}
-                  </Text>
-                )}
-              </View>
-              <Text style={styles.writeCardWriters} numberOfLines={1}>
-                {ws.parsed_cowriters.length > 0
-                  ? ws.parsed_cowriters.join(', ')
-                  : ws.raw_title}
-              </Text>
-              {ws.location && (
-                <View style={styles.writeCardLocation}>
-                  <Ionicons name="location-outline" size={12} color={Colors.textMuted} />
-                  <Text style={styles.writeCardLocationText} numberOfLines={1}>{ws.location}</Text>
-                </View>
-              )}
+              {renderWriteSyncBtn()}
             </View>
-          ))}
+          </View>
+          {upcomingWrites.slice(0, 5).map(renderWriteCard)}
         </View>
       )}
 
-      {/* Past Writes (Unlogged) — contained */}
+      {/* Needs logging — contained */}
       {pastWrites.length > 0 && (
         <View style={styles.unloggedContainer}>
           <View style={styles.sectionHeader}>
@@ -615,67 +645,15 @@ export default function DashboardScreen() {
               <View style={styles.unloggedBadge}>
                 <Text style={styles.unloggedBadgeText}>{pastWrites.length}</Text>
               </View>
-              {calendarConnected && (
-                <TouchableOpacity
-                  style={styles.dashboardSyncBtn}
-                  onPress={handleDashboardSync}
-                  disabled={syncingFromDashboard}
-                >
-                  {syncingFromDashboard ? (
-                    <ActivityIndicator size="small" color={Colors.primary} />
-                  ) : (
-                    <>
-                      <Ionicons name="sync-outline" size={12} color={Colors.primary} />
-                      <Text style={styles.dashboardSyncText}>Sync</Text>
-                    </>
-                  )}
+              {upcomingWrites.length === 0 && (
+                <TouchableOpacity onPress={() => router.push('/(app)/writes')}>
+                  <Text style={styles.seeAll}>All writes</Text>
                 </TouchableOpacity>
               )}
+              {upcomingWrites.length === 0 && renderWriteSyncBtn()}
             </View>
           </View>
-          {(showAllUnlogged ? pastWrites : pastWrites.slice(0, 3)).map((ws) => (
-            <View key={ws.id} style={styles.writeCard}>
-              <View style={styles.writeCardTop}>
-                <View style={{ flex: 1 }}>
-                  <View style={styles.writeCardDate}>
-                    <Ionicons name="calendar-outline" size={14} color={Colors.warning} />
-                    <Text style={styles.writeCardDateText}>{formatEventDate(ws.event_date)}</Text>
-                  </View>
-                  <Text style={styles.writeCardWriters} numberOfLines={1}>
-                    {ws.parsed_cowriters.length > 0
-                      ? ws.parsed_cowriters.join(', ')
-                      : ws.raw_title}
-                  </Text>
-                  {ws.location && (
-                    <View style={styles.writeCardLocation}>
-                      <Ionicons name="location-outline" size={12} color={Colors.textMuted} />
-                      <Text style={styles.writeCardLocationText} numberOfLines={1}>{ws.location}</Text>
-                    </View>
-                  )}
-                </View>
-                <View style={styles.writeCardActions}>
-                  <TouchableOpacity
-                    style={styles.writeIconBtn}
-                    onPress={() => handleLinkWrite(ws)}
-                  >
-                    <Ionicons name="link-outline" size={16} color={Colors.primary} />
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.writeIconBtn, styles.writeIconBtnPrimary]}
-                    onPress={() => handleLogFromWrite(ws)}
-                  >
-                    <Ionicons name="add" size={16} color="#fff" />
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.writeIconBtn}
-                    onPress={() => handleDismissWrite(ws.id)}
-                  >
-                    <Ionicons name="close" size={14} color={Colors.textMuted} />
-                  </TouchableOpacity>
-                </View>
-              </View>
-            </View>
-          ))}
+          {(showAllUnlogged ? pastWrites : pastWrites.slice(0, 3)).map(renderWriteCard)}
           {pastWrites.length > 3 && (
             <TouchableOpacity
               style={styles.showMoreBtn}
@@ -687,6 +665,21 @@ export default function DashboardScreen() {
               <Ionicons name={showAllUnlogged ? 'chevron-up' : 'chevron-down'} size={14} color={Colors.primary} />
             </TouchableOpacity>
           )}
+        </View>
+      )}
+
+      {upcomingWrites.length === 0 && pastWrites.length === 0 && (
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Writes</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
+              <TouchableOpacity onPress={() => router.push('/(app)/writes')}>
+                <Text style={styles.seeAll}>All writes</Text>
+              </TouchableOpacity>
+              {renderWriteSyncBtn()}
+            </View>
+          </View>
+          <Text style={styles.writeEmptyText}>Nothing upcoming or waiting to be logged.</Text>
         </View>
       )}
     </>
@@ -864,7 +857,7 @@ export default function DashboardScreen() {
           )}
 
           {/* Write Sessions */}
-          {writeSessions.length > 0 && renderWriteSessions()}
+          {(writeSessions.length > 0 || !!writeError) && renderWriteSessions()}
 
           {/* Recent Songs */}
           <View style={styles.section}>
@@ -1188,7 +1181,7 @@ export default function DashboardScreen() {
         )}
 
         {/* Write Sessions — contained */}
-        {writeSessions.length > 0 && renderWriteSessions()}
+        {(writeSessions.length > 0 || !!writeError) && renderWriteSessions()}
 
         {/* Calendar sync button when connected but no sessions yet */}
         {calendarConnected && writeSessions.length === 0 && (
@@ -1640,6 +1633,12 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: `${Colors.primary}25`,
   },
   dashboardSyncText: { fontSize: 11, fontWeight: '700', color: Colors.primary },
+  writeErrorBox: {
+    flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, padding: Spacing.sm, marginBottom: Spacing.md,
+    borderRadius: Radius.sm, backgroundColor: Colors.error + '18', borderWidth: 1, borderColor: Colors.error + '55',
+  },
+  writeErrorText: { flex: 1, color: Colors.error, fontSize: Fonts.sizes.sm },
+  writeEmptyText: { color: Colors.textMuted, fontSize: Fonts.sizes.sm },
   standaloneSyncBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
     paddingVertical: 10,
