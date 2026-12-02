@@ -333,21 +333,9 @@ export default function ArtistDetailScreen() {
     setCalendarPickerVisible(false)
     // Update the artist's calendar_id
     await supabase.from('artists').update({ google_calendar_id: calendarId }).eq('id', id)
-    // Now sync with the selected calendar
-    setSyncingCalendar(true)
-    try {
-      const { data, error: fnError } = await supabase.functions.invoke('sync-calendar', {
-        body: { action: 'sync', artist_id: id },
-      })
-      if (fnError) throw new Error(fnError.message)
-      await fetchData()
-      setSuccessMsg(`Calendar synced! ${data?.upserted ?? 0} events found.`)
-      setTimeout(() => setSuccessMsg(''), 4000)
-    } catch (err: any) {
-      setDealDeleteError(err.message ?? 'Sync failed')
-    } finally {
-      setSyncingCalendar(false)
-    }
+    // Now review events from the selected calendar (the edge function has no 'sync'
+    // action; that call always failed with "Unknown action")
+    await handleSyncCalendar()
   }
 
   const handleConnectCalendar = () => {
@@ -367,7 +355,7 @@ export default function ArtistDetailScreen() {
     setSyncingCalendar(true)
     try {
       const { data, error: fnError } = await supabase.functions.invoke('sync-calendar', {
-        body: { action: 'preview', artist_id: id },
+        body: { action: 'preview', artist_id: id, today: todayLocal() },
       })
       console.log('[calendar-sync] preview:', JSON.stringify(data), 'error:', fnError)
       if (fnError) throw new Error(fnError.message)
@@ -413,6 +401,7 @@ export default function ArtistDetailScreen() {
         body: {
           action: 'import',
           artist_id: id,
+          today: todayLocal(),
           selected_events: selectedEvents,
           dismissed_events: dismissedEvents,
           delete_session_ids: cancelledSessions.map(s => s.id),
@@ -425,7 +414,7 @@ export default function ArtistDetailScreen() {
       const deleted = data?.deleted ?? 0
       const parts = []
       if (imported > 0) parts.push(`Imported ${imported} write session${imported !== 1 ? 's' : ''}`)
-      if (deleted > 0) parts.push(`Removed ${deleted} cancelled`)
+      if (deleted > 0) parts.push(`Marked ${deleted} cancelled`)
       setSuccessMsg(parts.join(', ') || 'No changes made')
       setTimeout(() => setSuccessMsg(''), 4000)
     } catch (err: any) {

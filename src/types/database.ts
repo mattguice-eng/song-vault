@@ -135,7 +135,13 @@ export interface SongFile {
   created_at: string
 }
 
-export type WriteSessionStatus = 'upcoming' | 'past' | 'cancelled' | 'logged'
+/**
+ * Stored status. 'past' means "needs logging" (kept for the deployed app, which reads
+ * upcoming/past). 'dismissed' = declined at sync review (hidden from Writes lists).
+ * The UI bucket (Upcoming / Today / Needs logging / Done / Archived) is derived by date
+ * in src/lib/writes.ts so a stale stored status never shows a past write as upcoming.
+ */
+export type WriteSessionStatus = 'upcoming' | 'past' | 'cancelled' | 'logged' | 'archived' | 'dismissed'
 
 export interface WriteSession {
   id: string
@@ -152,7 +158,12 @@ export interface WriteSession {
   status: WriteSessionStatus
   synced_at: string
   created_at: string
-  updated_at: string
+  updated_at: string | null
+  checked_in_at?: string | null
+  checked_in_by?: string | null
+  archived_at?: string | null
+  archived_by?: string | null
+  room_id?: string | null
 }
 
 // ─── Supabase-js v2 Database type ────────────────────────────────────────────

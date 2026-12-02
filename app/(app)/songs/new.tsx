@@ -14,6 +14,7 @@ import { DatePickerModal } from '../../../src/components/DatePickerModal'
 import { Colors, Spacing, Fonts, Radius, PRO_OPTIONS } from '../../../src/utils/constants'
 import { todayLocal } from '../../../src/utils/date'
 import { ARTIST_COLUMNS } from '../../../src/lib/artistColumns'
+import { linkWriteToSong } from '../../../src/lib/writes'
 
 interface Songwriter {
   id: string; name: string; ipi_number: string | null
@@ -382,10 +383,15 @@ export default function NewSongScreen() {
 
       // If this song was created from a calendar write session, link them
       if (writeSessionId) {
-        await supabase
-          .from('write_sessions')
-          .update({ song_id: songData.id, status: 'logged' })
-          .eq('id', writeSessionId)
+        try {
+          await linkWriteToSong(writeSessionId, songData.id)
+        } catch (linkErr: any) {
+          // The song is saved; say so instead of failing silently (the write stays unlogged).
+          console.error('[new-song] link write failed:', linkErr)
+          setErrors({ title: `Song saved, but the calendar write couldn't be marked done: ${linkErr.message}` })
+          setTimeout(() => router.replace(`/(app)/songs/${songData.id}`), 2500)
+          return
+        }
       }
 
       router.replace(`/(app)/songs/${songData.id}`)

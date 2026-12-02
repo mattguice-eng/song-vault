@@ -137,6 +137,9 @@ export default function AppLayout() {
       <Tabs.Screen name="writers/[id]" options={{ href: null, tabBarStyle: { display: 'none' } }} />
       <Tabs.Screen name="playlists/[id]" options={{ href: null, tabBarStyle: { display: 'none' } }} />
       <Tabs.Screen name="playlists/new" options={{ href: null, tabBarStyle: { display: 'none' } }} />
+      {/* Writes: opened from Home (no extra tab; six is already crowded on a phone) */}
+      <Tabs.Screen name="writes/index" options={{ href: null }} />
+      <Tabs.Screen name="writes/[id]" options={{ href: null, tabBarStyle: { display: 'none' } }} />
     </Tabs>
   )
 }
